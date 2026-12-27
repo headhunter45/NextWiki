@@ -25,7 +25,7 @@
 .nw-markdown ol { list-style: decimal; padding-inline-start: 1.5em; }
 .nw-markdown li > ul, .nw-markdown li > ol { margin-bottom: 0; }
 .nw-markdown .contains-task-list { list-style: none; padding-inline-start: 0.5em; }
-.nw-markdown a { color: var(--color-primary-element-text, var(--color-primary-element)); text-decoration: underline; }
+.nw-markdown a { color: var(--color-primary-element); text-decoration: underline; }
 .nw-markdown a.internal-link { text-decoration: none; }
 .nw-markdown a.internal-link:hover { text-decoration: underline; }
 .nw-markdown .is-unresolved { opacity: 0.65; text-decoration: underline dotted; }
