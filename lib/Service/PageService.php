@@ -54,7 +54,9 @@ class PageService {
 	 * @throws NotFoundException
 	 */
 	public function findIncludingDeleted(Wiki $wiki, string $path): Page {
-		$page = $this->pages->findByPath($wiki->getId(), PathUtil::normalize($path), true);
+		$path = PathUtil::normalize($path);
+		$page = $this->pages->findByPath($wiki->getId(), $path, true)
+			?? $this->pages->findByPublishedPath($wiki->getId(), $path);
 		if ($page === null) {
 			throw new NotFoundException('Page not found');
 		}
