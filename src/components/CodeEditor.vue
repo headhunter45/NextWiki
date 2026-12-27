@@ -15,6 +15,7 @@ import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { frontmatterSyntax } from '../editor/frontmatterSyntax.ts'
 import { linkCompletion, linkHover, type LinkSources } from '../editor/links.ts'
 import { livePreview, setLivePreview } from '../editor/livePreview.ts'
 import { nextcloudEditorTheme, nextcloudHighlightStyle } from '../editor/theme.ts'
@@ -68,7 +69,7 @@ onMounted(() => {
 				closeBrackets(),
 				highlightSelectionMatches(),
 				syntaxHighlighting(nextcloudHighlightStyle),
-				markdown({ base: markdownLanguage }),
+				markdown({ base: markdownLanguage, extensions: [frontmatterSyntax] }),
 				livePreview({ resolve: (target) => props.links.resolve(target), fileUrl: (path) => props.fileUrl(path) }),
 				autocompletion({ override: [linkCompletion(props.links)] }),
 				linkHover(props.links),
