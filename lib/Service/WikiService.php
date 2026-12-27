@@ -19,6 +19,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\Files\NotFoundException as FilesNotFoundException;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -27,11 +28,21 @@ use OCP\ICacheFactory;
  * Wikis are folders that a user registered with the app. Registering never
  * changes the folder; unregistering removes the app's history and settings
  * but leaves every file in place.
+ *
+ * Access comes from Nextcloud itself: anyone who can see the wiki folder (as
+ * its owner, through a share or through a Team folder) can read the wiki, and
+ * anyone who can change files in it can edit and publish. Files are found by
+ * ID, never by the creator's path, because every user sees a shared folder at
+ * their own path and a Team folder sits in no one's home.
  */
 class WikiService {
-	private const ROOTS_CACHE_KEY = 'roots';
+	public const ACCESS_EDIT = 'edit';
+	public const ACCESS_READ = 'read';
+	private const ROOTS_CACHE_KEY = 'root-ids';
+	/** Folder depth limit when looking for a wiki above a file. */
+	private const MAX_DEPTH = 64;
 	private ICache $cache;
-	/** @var list<array{id: int, root: string}>|null */
+	/** @var array<int, list<int>>|null root file ID => wiki IDs */
 	private ?array $roots = null;
 
 	public function __construct(
@@ -47,14 +58,23 @@ class WikiService {
 	}
 
 	/**
+	 * Every wiki the user can see, each tagged with their access level.
+	 *
 	 * @return list<Wiki>
 	 */
 	public function listForUser(string $userId): array {
-		return $this->wikis->findByOwner($userId);
+		$out = [];
+		foreach ($this->wikis->findAll() as $wiki) {
+			$access = $this->access($wiki, $userId);
+			if ($access !== null) {
+				$out[] = $wiki->withAccess($access);
+			}
+		}
+		return $out;
 	}
 
 	/**
-	 * @throws NotFoundException
+	 * @throws NotFoundException when the wiki doesn't exist or the user can't see its folder
 	 */
 	public function getForUser(int $id, string $userId): Wiki {
 		try {
@@ -62,10 +82,36 @@ class WikiService {
 		} catch (DoesNotExistException) {
 			throw new NotFoundException('Wiki not found');
 		}
-		if ($wiki->getOwnerId() !== $userId) {
+		$access = $this->access($wiki, $userId);
+		if ($access === null) {
 			throw new NotFoundException('Wiki not found');
 		}
-		return $wiki;
+		return $wiki->withAccess($access);
+	}
+
+	/**
+	 * The user's access to the wiki folder: edit, read, or null for none.
+	 */
+	public function access(Wiki $wiki, string $userId): ?string {
+		try {
+			$node = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($wiki->getRootFileId());
+		} catch (\Throwable) {
+			return null;
+		}
+		if (!$node instanceof Folder) {
+			return null;
+		}
+		return $node->isUpdateable() && $node->isCreatable() ? self::ACCESS_EDIT : self::ACCESS_READ;
+	}
+
+	/**
+	 * @throws ForbiddenException when the user may only read the wiki
+	 */
+	public function requireEditor(Wiki $wiki, string $userId): void {
+		$access = $wiki->getAccess() ?? $this->access($wiki, $userId);
+		if ($access !== self::ACCESS_EDIT) {
+			throw new ForbiddenException('You can read this wiki but not change it');
+		}
 	}
 
 	/**
@@ -113,10 +159,11 @@ class WikiService {
 		if (!$folder instanceof Folder) {
 			throw new \InvalidArgumentException('That path is a file, not a folder');
 		}
-		foreach ($this->wikis->findByRootFileId($folder->getId()) as $existing) {
-			if ($existing->getOwnerId() === $userId) {
-				throw new \InvalidArgumentException('This folder is already a wiki');
-			}
+		if ($this->wikis->findByRootFileId($folder->getId()) !== []) {
+			throw new \InvalidArgumentException('This folder is already a wiki');
+		}
+		if (!$folder->isUpdateable() || !$folder->isCreatable()) {
+			throw new \InvalidArgumentException('You need permission to change files in a folder to make it a wiki');
 		}
 
 		$wiki = new Wiki();
@@ -129,11 +176,11 @@ class WikiService {
 		$wiki->setCreatedAt($this->time->getTime());
 		$wiki = $this->wikis->insert($wiki);
 		$this->invalidateRoots();
-		return $wiki;
+		return $wiki->withAccess(self::ACCESS_EDIT);
 	}
 
 	/**
-	 * @param array{title?: string, homePage?: ?string, publicEnabled?: bool, publicSlug?: ?string, publishDefault?: string} $settings
+	 * @param array{title?: string, homePage?: ?string, publicEnabled?: bool, publicSlug?: ?string, publishDefault?: string, folderNotes?: string, exportFolder?: ?string, propertyFiles?: list<string>} $settings
 	 * @throws \InvalidArgumentException
 	 */
 	public function update(Wiki $wiki, array $settings): Wiki {
@@ -176,6 +223,40 @@ class WikiService {
 			}
 			$wiki->setPublishDefault($settings['publishDefault']);
 		}
+		$stored = $wiki->getSettingsArray();
+		if (isset($settings['folderNotes'])) {
+			if (!in_array($settings['folderNotes'], [Wiki::FOLDER_NOTES_BESIDE, Wiki::FOLDER_NOTES_INSIDE], true)) {
+				throw new \InvalidArgumentException('Folder notes go beside or inside their folder');
+			}
+			$stored['folderNotes'] = $settings['folderNotes'];
+		}
+		if (array_key_exists('exportFolder', $settings)) {
+			$folder = $settings['exportFolder'];
+			$stored['exportFolder'] = $folder === null || trim($folder) === '' ? null : PathUtil::normalize($folder);
+		}
+		if (isset($settings['propertyFiles'])) {
+			$files = [];
+			foreach ($settings['propertyFiles'] as $file) {
+				$file = PathUtil::normalize($file);
+				if ($file !== '' && preg_match('/\.(csv|json)$/i', $file) === 1) {
+					$files[] = $file;
+				}
+			}
+			$stored['propertyFiles'] = array_values(array_unique($files));
+		}
+		$wiki->setSettingsArray($stored);
+		return $this->wikis->update($wiki);
+	}
+
+	/**
+	 * Records that an editor approved this exact version of a script.
+	 */
+	public function approveScript(Wiki $wiki, string $path, string $hash): Wiki {
+		$settings = $wiki->getSettingsArray();
+		$approved = is_array($settings['approvedScripts'] ?? null) ? $settings['approvedScripts'] : [];
+		$approved[$path] = $hash;
+		$settings['approvedScripts'] = $approved;
+		$wiki->setSettingsArray($settings);
 		return $this->wikis->update($wiki);
 	}
 
@@ -193,74 +274,81 @@ class WikiService {
 	}
 
 	/**
+	 * The wiki folder as the given user sees it, so writes carry that user's
+	 * permissions and authorship. Without a user (background jobs, indexing),
+	 * the folder is read through its creator, or through any user who has it
+	 * when the creator no longer does.
+	 *
 	 * @throws NotFoundException
 	 */
-	public function rootFolder(Wiki $wiki): Folder {
-		$userFolder = $this->rootFolder->getUserFolder($wiki->getOwnerId());
-		$node = $userFolder->getFirstNodeById($wiki->getRootFileId());
+	public function rootFolder(Wiki $wiki, ?string $userId = null): Folder {
+		$node = null;
+		try {
+			$node = $this->rootFolder->getUserFolder($userId ?? $wiki->getOwnerId())->getFirstNodeById($wiki->getRootFileId());
+		} catch (\Throwable) {
+		}
+		if ($node === null && $userId === null) {
+			$node = $this->rootFolder->getFirstNodeById($wiki->getRootFileId());
+		}
 		if (!$node instanceof Folder) {
 			throw new NotFoundException('The wiki folder no longer exists');
 		}
-		if ($node->getPath() !== $wiki->getRootPath()) {
+		if ($userId === null && $node->getPath() !== $wiki->getRootPath()) {
 			$wiki->setRootPath($node->getPath());
 			$this->wikis->update($wiki);
-			$this->invalidateRoots();
 		}
 		return $node;
 	}
 
 	/**
-	 * Wikis whose folder contains the given absolute path, cheap enough to call
-	 * on every file write in the instance.
+	 * Wikis whose folder contains the node, found by walking up its parent
+	 * folders and comparing file IDs. This works whichever user's view the
+	 * node comes from: the owner's, a share recipient's or a Team folder's.
+	 * Cheap enough to call on every file write in the instance, because it
+	 * returns at once when no wiki exists.
 	 *
 	 * @return list<array{wiki: int, relative: string}>
 	 */
-	public function wikisForPath(string $absolutePath): array {
+	public function wikisForNode(Node $node): array {
+		$roots = $this->roots();
+		if ($roots === []) {
+			return [];
+		}
 		$out = [];
-		foreach ($this->roots() as $root) {
-			$relative = PathUtil::relative($root['root'], $absolutePath);
-			if ($relative !== null) {
-				$out[] = ['wiki' => $root['id'], 'relative' => $relative];
+		$segments = [];
+		$current = $node;
+		for ($depth = 0; $depth < self::MAX_DEPTH; $depth++) {
+			$id = null;
+			try {
+				$id = $current->getId();
+			} catch (\Throwable) {
 			}
+			if ($id !== null && isset($roots[$id])) {
+				$relative = implode('/', array_reverse($segments));
+				foreach ($roots[$id] as $wikiId) {
+					$out[] = ['wiki' => $wikiId, 'relative' => $relative];
+				}
+			}
+			$path = $current->getPath();
+			if (substr_count(trim($path, '/'), '/') < 2) {
+				break; // reached /user/files or above
+			}
+			$segments[] = $current->getName();
+			try {
+				$parent = $current->getParent();
+			} catch (\Throwable) {
+				break;
+			}
+			if ($parent->getPath() === $path) {
+				break;
+			}
+			$current = $parent;
 		}
 		return $out;
 	}
 
 	/**
-	 * Called when a folder moves: keeps root paths current.
-	 */
-	public function handleFolderMoved(int $fileId, string $newPath): void {
-		$changed = false;
-		foreach ($this->wikis->findByRootFileId($fileId) as $wiki) {
-			$wiki->setRootPath($newPath);
-			$this->wikis->update($wiki);
-			$changed = true;
-		}
-		if ($changed) {
-			$this->invalidateRoots();
-		}
-	}
-
-	/**
-	 * Any registered root at or below a moved folder needs its path refreshed.
-	 */
-	public function handleAncestorMoved(string $oldPath, string $newPath): void {
-		$changed = false;
-		foreach ($this->wikis->findAll() as $wiki) {
-			$relative = PathUtil::relative($oldPath, $wiki->getRootPath());
-			if ($relative !== null) {
-				$wiki->setRootPath(rtrim($newPath . '/' . $relative, '/'));
-				$this->wikis->update($wiki);
-				$changed = true;
-			}
-		}
-		if ($changed) {
-			$this->invalidateRoots();
-		}
-	}
-
-	/**
-	 * @return list<array{id: int, root: string}>
+	 * @return array<int, list<int>> root file ID => wiki IDs
 	 */
 	private function roots(): array {
 		if ($this->roots !== null) {
@@ -272,7 +360,7 @@ class WikiService {
 		}
 		$roots = [];
 		foreach ($this->wikis->findAll() as $wiki) {
-			$roots[] = ['id' => $wiki->getId(), 'root' => $wiki->getRootPath()];
+			$roots[$wiki->getRootFileId()][] = $wiki->getId();
 		}
 		$this->cache->set(self::ROOTS_CACHE_KEY, $roots, 300);
 		return $this->roots = $roots;

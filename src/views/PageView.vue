@@ -4,7 +4,8 @@
 -->
 <template>
 	<div class="nw-page nw-page-view">
-		<NcLoadingIcon v-if="loading && !detail" :size="32" />
+		<FileViewer v-if="!isPage" :wiki-id="wikiId" :path="path" />
+		<NcLoadingIcon v-else-if="loading && !detail" :size="32" />
 
 		<NcEmptyContent v-else-if="notFound" :name="t('nextwiki', 'This page does not exist yet')" :description="path">
 			<template #icon>
@@ -51,7 +52,7 @@
 						</div>
 					</div>
 					<div class="nw-page-actions">
-						<NcButton v-if="!detail.deleted" variant="primary" @click="setMode('edit')">
+						<NcButton v-if="canEdit && !detail.deleted" variant="primary" @click="setMode('edit')">
 							<template #icon>
 								<PencilIcon :size="20" />
 							</template>
@@ -70,7 +71,7 @@
 							{{ t('nextwiki', 'History') }}
 						</NcButton>
 						<NcActions>
-							<NcActionButton v-if="detail.published" @click="unpublish">
+							<NcActionButton v-if="canEdit && detail.published" @click="unpublish">
 								<template #icon>
 									<EyeOffIcon :size="20" />
 								</template>
@@ -92,7 +93,7 @@
 					</div>
 				</header>
 
-				<div v-if="detail.published && detail.working && detail.page.unpublishedChanges" class="nw-version-switch" role="tablist">
+				<div v-if="canEdit && detail.published && detail.working && detail.page.unpublishedChanges" class="nw-version-switch" role="tablist">
 					<button :class="{ active: version === 'published' }" role="tab" @click="version = 'published'">
 						{{ t('nextwiki', 'Published') }}
 					</button>
@@ -114,9 +115,18 @@
 							:context="renderContext"
 							:base-rows="baseRows"
 							:load-base="loadBase"
+							:load-data="dataRecords"
+							:page="pluginPage"
+							:helpers="helpers"
 							@rendered="onRendered" />
 					</article>
 					<aside class="nw-page-aside">
+						<PluginPanel
+							v-for="panel in sidePanels"
+							:key="panel.id + version"
+							:panel="panel"
+							:page="{ ...pluginPage, frontmatter: properties }"
+							:helpers="helpers" />
 						<PropertiesPanel v-if="Object.keys(properties).length" :properties="properties" />
 						<nav v-if="headings.length > 1" class="nw-toc">
 							<h3>{{ t('nextwiki', 'On this page') }}</h3>
@@ -161,7 +171,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EyeOffIcon from 'vue-material-design-icons/EyeOff.vue'
 import FileDocumentIcon from 'vue-material-design-icons/FileDocument.vue'
@@ -172,12 +182,15 @@ import PublishIcon from 'vue-material-design-icons/Publish.vue'
 import WebIcon from 'vue-material-design-icons/Web.vue'
 import { ApiError, api, type PageDetail, type PageInfo } from '../api.ts'
 import DiffView from '../components/DiffView.vue'
+import FileViewer from '../components/FileViewer.vue'
 import MarkdownView from '../components/MarkdownView.vue'
 import PropertiesPanel from '../components/PropertiesPanel.vue'
+import PluginPanel from '../components/PluginPanel.vue'
 import PublishDialog from '../components/PublishDialog.vue'
+import { makeHelpers, onPluginsChanged, panels } from '../plugins.ts'
 import { appContext } from '../context.ts'
 import type { Heading } from '../render/index.ts'
-import { backlinks, baseRows, openWiki, refreshPages, state, updatePage } from '../store.ts'
+import { backlinks, baseRows, canEdit, dataRecords, forgetData, openWiki, pluginPages, refreshPages, state, updatePage } from '../store.ts'
 import { relative } from '../time.ts'
 
 const PageEditor = defineAsyncComponent(() => import('../components/PageEditor.vue'))
@@ -208,7 +221,13 @@ function setMode(next: 'read' | 'edit' | 'history') {
 	router.replace({ query })
 }
 
+const isPage = computed(() => /\.md$/i.test(props.path))
+
 async function reload() {
+	if (!isPage.value) {
+		await openWiki(props.wikiId)
+		return
+	}
 	loading.value = true
 	error.value = null
 	notFound.value = false
@@ -216,10 +235,7 @@ async function reload() {
 		await openWiki(props.wikiId)
 		detail.value = await api.getPage(props.wikiId, props.path)
 		updatePage(detail.value.page)
-		version.value = detail.value.published ? 'published' : 'working'
-		if (!detail.value.published) {
-			version.value = 'working'
-		}
+		version.value = detail.value.published || !canEdit.value ? 'published' : 'working'
 	} catch (e) {
 		detail.value = null
 		if (e instanceof ApiError && e.status === 404) {
@@ -254,7 +270,34 @@ const displayTitle = computed(() => {
 	return version.value === 'published' && page.publishedTitle ? page.publishedTitle : page.title
 })
 
-const canPublish = computed(() => !!detail.value && !detail.value.deleted && (!detail.value.published || detail.value.page.unpublishedChanges))
+const canPublish = computed(() => canEdit.value && !!detail.value && (detail.value.page.pendingChange !== null || detail.value.deleted))
+
+/** What plugins know about the page on screen. Only editors on the working copy may write. */
+const pluginPage = computed(() => ({
+	wikiId: props.wikiId,
+	path: props.path,
+	mode: version.value === 'published' ? 'published' as const : 'working' as const,
+	canWrite: canEdit.value && version.value === 'working',
+}))
+
+const helpers = computed(() => makeHelpers(props.wikiId, pluginPage.value.canWrite, {
+	pages: pluginPages,
+	loadNote: (path) => api.content(props.wikiId, path, version.value === 'published' ? 'published' : 'working').catch(() => null),
+	notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
+	refresh: () => {
+		forgetData()
+		reload()
+	},
+	onWritten: () => {
+		forgetData()
+		reload()
+	},
+}))
+
+const pluginVersion = ref(0)
+const stopPlugins = onPluginsChanged(() => pluginVersion.value++)
+onBeforeUnmount(stopPlugins)
+const sidePanels = computed(() => (pluginVersion.value >= 0 ? panels() : []))
 const links = computed<PageInfo[]>(() => (state.current ? backlinks(props.path) : []))
 const minDepth = computed(() => Math.min(...headings.value.map((h) => h.depth)))
 

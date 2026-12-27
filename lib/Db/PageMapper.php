@@ -110,4 +110,19 @@ class PageMapper extends QBMapper {
 			->where($qb->expr()->eq('wiki_id', $qb->createNamedParameter($wikiId, IQueryBuilder::PARAM_INT)));
 		$qb->executeStatement();
 	}
+
+	/**
+	 * A published page by the path readers see it at, which differs from its
+	 * file path after a move that isn't published yet.
+	 */
+	public function findByPublishedPath(int $wikiId, string $path): ?Page {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('wiki_id', $qb->createNamedParameter($wikiId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('published_path', $qb->createNamedParameter($path)))
+			->andWhere($qb->expr()->isNotNull('published_rev_id'))
+			->setMaxResults(1);
+		$found = $this->findEntities($qb);
+		return $found[0] ?? null;
+	}
 }

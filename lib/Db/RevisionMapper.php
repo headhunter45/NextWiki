@@ -41,7 +41,8 @@ class RevisionMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
 			->where($qb->expr()->eq('page_id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
-			->orderBy('id', 'DESC')
+			->orderBy('created_at', 'DESC')
+			->addOrderBy('id', 'DESC')
 			->setMaxResults($limit)
 			->setFirstResult($offset);
 		return $this->findEntities($qb);
@@ -57,5 +58,19 @@ class RevisionMapper extends QBMapper {
 				->where($qb->expr()->in('page_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
 			$qb->executeStatement();
 		}
+	}
+
+	/**
+	 * The page's first revision, or null.
+	 */
+	public function findOldest(int $pageId): ?Revision {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('page_id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
+			->orderBy('created_at', 'ASC')
+			->addOrderBy('id', 'ASC')
+			->setMaxResults(1);
+		$found = $this->findEntities($qb);
+		return $found[0] ?? null;
 	}
 }

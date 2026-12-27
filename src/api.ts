@@ -15,7 +15,20 @@ export interface Wiki {
 	publicSlug: string | null
 	publishDefault: 'opt-in' | 'all'
 	createdAt: number
+	settings: WikiSettings
+	/** The signed-in user's access: edit (and publish) or read. */
+	access: 'edit' | 'read' | null
+	canEdit: boolean
 }
+
+export interface WikiSettings {
+	folderNotes: 'beside' | 'inside'
+	exportFolder: string | null
+	propertyFiles: string[]
+	approvedScripts: Record<string, string>
+}
+
+export type PendingChange = 'new' | 'edited' | 'moved' | 'deleted'
 
 export interface ObsidianSettings {
 	attachmentFolderPath: string
@@ -41,7 +54,11 @@ export interface PageInfo {
 	publishedBy: string | null
 	publishedTitle: string | null
 	publishFlag: boolean | null
+	/** Where readers see the page; differs from path after an unpublished move. */
+	publishedPath: string | null
 	unpublishedChanges: boolean
+	pendingChange: PendingChange | null
+	deleted: boolean
 	public?: boolean
 }
 
@@ -52,7 +69,7 @@ export interface Revision {
 	hash: string
 	path: string
 	author: string | null
-	source: 'web' | 'sync' | 'import' | 'restore'
+	source: 'web' | 'sync' | 'import' | 'restore' | 'plugin'
 	message: string | null
 	pinned: boolean
 	createdAt: number
@@ -106,7 +123,7 @@ export const api = {
 	listWikis: () => call<{ wikis: Wiki[] }>(axios.get(base('/wikis'))).then((r) => r.wikis),
 	createWiki: (path: string, title?: string) => call<{ wiki: Wiki, indexed: { pages: number } }>(axios.post(base('/wikis'), { path, title })),
 	getWiki: (id: number) => call<{ wiki: Wiki, rootPath: string, obsidian: ObsidianSettings }>(axios.get(base(`/wikis/${id}`))),
-	updateWiki: (id: number, settings: Partial<Pick<Wiki, 'title' | 'homePage' | 'publicEnabled' | 'publicSlug' | 'publishDefault'>>) =>
+	updateWiki: (id: number, settings: Partial<Pick<Wiki, 'title' | 'homePage' | 'publicEnabled' | 'publicSlug' | 'publishDefault'> & Omit<WikiSettings, 'approvedScripts'>>) =>
 		call<{ wiki: Wiki }>(axios.put(base(`/wikis/${id}`), settings)).then((r) => r.wiki),
 	deleteWiki: (id: number) => call(axios.delete(base(`/wikis/${id}`))),
 	reindex: (id: number) => call<{ indexed: { pages: number, deleted: number } }>(axios.post(base(`/wikis/${id}/reindex`))),
@@ -129,6 +146,16 @@ export const api = {
 	deleteDraft: (id: number, path: string) => call(axios.delete(base(`/wikis/${id}/page/draft`), { params: { path } })),
 	fileUrl: (id: number, path: string) => `${base(`/wikis/${id}/file`)}?path=${encodeURIComponent(path)}`,
 	fileText: (id: number, path: string) => call<string>(axios.get(base(`/wikis/${id}/file`), { params: { path }, responseType: 'text', transformResponse: (r) => r })),
+	publishedFileUrl: (id: number, page: string, path: string) => `${base(`/wikis/${id}/published-file`)}?page=${encodeURIComponent(page)}&path=${encodeURIComponent(path)}`,
+	pending: (id: number) => call<{ pending: Array<{ page: PageInfo, change: PendingChange }> }>(axios.get(base(`/wikis/${id}/pending`))).then((r) => r.pending),
+	publishMany: (id: number, pageIds: number[], message?: string) =>
+		call<{ published: number, pages: PageInfo[] }>(axios.post(base(`/wikis/${id}/publish`), { pageIds, message })),
+	setProperties: (id: number, path: string, patch: Record<string, unknown>, message?: string) =>
+		call<{ page: PageInfo, working: { content: string, etag: string }, head: Revision }>(axios.put(base(`/wikis/${id}/page/properties`), { path, patch: JSON.stringify(patch), message })),
+	script: (id: number, path: string) => call<{ path: string, hash: string, approved: boolean, content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })),
+	approvedScript: (id: number, path: string) =>
+		call<{ content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })).then((r) => r.content).catch(() => null),
+	approveScript: (id: number, path: string, hash: string) => call<{ wiki: Wiki }>(axios.post(base(`/wikis/${id}/script/approve`), { path, hash })).then((r) => r.wiki),
 	upload: (id: number, file: File, pagePath: string) => {
 		const form = new FormData()
 		form.append('file', file)

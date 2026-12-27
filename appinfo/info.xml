@@ -24,8 +24,11 @@
 	<repository type="git">https://github.com/headhunter45/NextWiki.git</repository>
 	<dependencies>
 		<php min-version="8.2"/>
-		<nextcloud min-version="33" max-version="35"/>
+		<nextcloud min-version="32" max-version="35"/>
 	</dependencies>
+	<commands>
+		<command>OCA\NextWiki\Command\Import</command>
+	</commands>
 	<navigations>
 		<navigation>
 			<name>Wiki</name>

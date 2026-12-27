@@ -68,3 +68,85 @@
 	.nw-history-body { grid-template-columns: minmax(0, 1fr); }
 }
 .nw-settings { display: flex; flex-direction: column; gap: 10px; }
+
+/* Editor modes */
+.nw-mode-switch {
+	display: inline-flex;
+	border: 1px solid var(--color-border-dark);
+	border-radius: var(--border-radius-element, 8px);
+	overflow: hidden;
+}
+.nw-mode-switch button {
+	border: 0;
+	border-radius: 0;
+	margin: 0;
+	padding: 4px 12px;
+	background: transparent;
+	min-height: 34px;
+}
+.nw-mode-switch button.active {
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+	font-weight: 600;
+}
+.nw-editor-panes.reading .nw-editor-preview {
+	max-width: 900px;
+}
+.nw-code-editor.is-live .cm-content {
+	font-family: var(--font-face);
+	font-size: 15px;
+	line-height: 1.6;
+	max-width: 900px;
+}
+.cm-nw-hover {
+	max-width: 360px;
+	padding: 8px 10px;
+	white-space: pre-wrap;
+	font-size: 13px;
+}
+.cm-nw-hover strong {
+	display: block;
+	margin-bottom: 4px;
+}
+
+/* Changes to publish */
+.nw-changes-group ul {
+	list-style: none;
+	padding: 0;
+}
+.nw-changes-group li {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+.nw-changes-publish {
+	display: flex;
+	gap: 12px;
+	align-items: flex-end;
+	margin-top: 16px;
+	max-width: 700px;
+}
+
+/* Plugin panels */
+.nw-plugin-panel {
+	margin-bottom: 16px;
+}
+
+/* Files */
+.nw-file-viewer .nw-file-image {
+	max-width: 100%;
+}
+.nw-file-viewer .nw-file-pdf {
+	width: 100%;
+	height: 80vh;
+	border: 0;
+}
+.nw-json {
+	margin-inline-start: 16px;
+	font-family: var(--font-face-monospace, monospace);
+	font-size: 13px;
+}
+.nw-json-key {
+	font-weight: 600;
+}

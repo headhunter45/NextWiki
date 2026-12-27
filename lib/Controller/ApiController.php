@@ -12,7 +12,9 @@ namespace OCA\NextWiki\Controller;
 use OCA\NextWiki\AppInfo\Application;
 use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\Wiki;
+use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\ConflictException;
+use OCA\NextWiki\Service\ForbiddenException;
 use OCA\NextWiki\Service\IndexService;
 use OCA\NextWiki\Service\NotFoundException;
 use OCA\NextWiki\Service\PageService;
@@ -46,6 +48,7 @@ class ApiController extends Controller {
 		private PageService $pages,
 		private RevisionService $revisions,
 		private PublishService $publisher,
+		private BlobStore $blobs,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -72,7 +75,7 @@ class ApiController extends Controller {
 	public function getWiki(int $wikiId): JSONResponse {
 		return $this->handle(function () use ($wikiId) {
 			$wiki = $this->wiki($wikiId);
-			$root = $this->wikis->rootFolder($wiki);
+			$root = $this->wikis->rootFolder($wiki, $this->uid());
 			return [
 				'wiki' => $wiki,
 				'rootPath' => $this->userPath($root),
@@ -83,8 +86,8 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}')]
-	public function updateWiki(int $wikiId, ?string $title = null, ?string $homePage = null, ?bool $publicEnabled = null, ?string $publicSlug = null, ?string $publishDefault = null): JSONResponse {
-		return $this->handle(function () use ($wikiId, $title, $homePage, $publicEnabled, $publicSlug, $publishDefault) {
+	public function updateWiki(int $wikiId, ?string $title = null, ?string $homePage = null, ?bool $publicEnabled = null, ?string $publicSlug = null, ?string $publishDefault = null, ?string $folderNotes = null, ?string $exportFolder = null, ?array $propertyFiles = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $title, $homePage, $publicEnabled, $publicSlug, $publishDefault, $folderNotes, $exportFolder, $propertyFiles) {
 			$params = $this->request->getParams();
 			$settings = [];
 			if ($title !== null) {
@@ -102,7 +105,16 @@ class ApiController extends Controller {
 			if ($publishDefault !== null) {
 				$settings['publishDefault'] = $publishDefault;
 			}
-			return ['wiki' => $this->wikis->update($this->wiki($wikiId), $settings)];
+			if ($folderNotes !== null) {
+				$settings['folderNotes'] = $folderNotes;
+			}
+			if (array_key_exists('exportFolder', $params)) {
+				$settings['exportFolder'] = $exportFolder;
+			}
+			if ($propertyFiles !== null) {
+				$settings['propertyFiles'] = array_values(array_map('strval', $propertyFiles));
+			}
+			return ['wiki' => $this->wikis->update($this->editable($wikiId), $settings)];
 		});
 	}
 
@@ -110,7 +122,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'DELETE', url: '/api/wikis/{wikiId}')]
 	public function deleteWiki(int $wikiId): JSONResponse {
 		return $this->handle(function () use ($wikiId) {
-			$this->wikis->delete($this->wiki($wikiId));
+			$this->wikis->delete($this->editable($wikiId));
 			return ['deleted' => true];
 		});
 	}
@@ -118,7 +130,7 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/reindex')]
 	public function reindex(int $wikiId): JSONResponse {
-		return $this->handle(fn () => ['indexed' => $this->index->reindex($this->wiki($wikiId))]);
+		return $this->handle(fn () => ['indexed' => $this->index->reindex($this->editable($wikiId))]);
 	}
 
 	/**
@@ -140,7 +152,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/pages')]
 	public function createPage(int $wikiId, string $path, string $content = ''): JSONResponse {
 		return $this->handle(function () use ($wikiId, $path, $content) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			return ['page' => $this->pages->create($wiki, $path, $content, $this->uid())];
 		}, Http::STATUS_CREATED);
 	}
@@ -157,7 +169,7 @@ class ApiController extends Controller {
 			$page = $this->pages->findIncludingDeleted($wiki, $path);
 			$working = null;
 			if ($page->getDeletedAt() === null) {
-				$working = $this->pages->working($wiki, $page);
+				$working = $this->pages->working($wiki, $page, $this->uid());
 			}
 			$published = null;
 			if ($page->getPublishedRevId() !== null) {
@@ -197,7 +209,7 @@ class ApiController extends Controller {
 			if ($page->getDeletedAt() !== null) {
 				throw new NotFoundException('The page was deleted');
 			}
-			return ['content' => $this->pages->working($wiki, $page)['content']];
+			return ['content' => $this->pages->working($wiki, $page, $this->uid())['content']];
 		});
 	}
 
@@ -205,12 +217,12 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}/page')]
 	public function savePage(int $wikiId, string $path, string $content, ?string $etag = null, ?string $message = null): JSONResponse {
 		return $this->handle(function () use ($wikiId, $path, $content, $etag, $message) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			$page = $this->pages->find($wiki, $path);
 			$page = $this->pages->save($wiki, $page, $content, $etag, $this->uid(), $message);
 			return [
 				'page' => $page,
-				'working' => $this->pages->working($wiki, $page),
+				'working' => $this->pages->working($wiki, $page, $this->uid()),
 				'head' => $this->revisions->head($page),
 			];
 		});
@@ -220,7 +232,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/page/publish')]
 	public function publish(int $wikiId, string $path, ?int $revisionId = null, ?string $message = null): JSONResponse {
 		return $this->handle(function () use ($wikiId, $path, $revisionId, $message) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			$page = $this->pages->findIncludingDeleted($wiki, $path);
 			$revision = $revisionId !== null ? $this->revisions->get($page, $revisionId) : null;
 			$page = $this->publisher->publish($wiki, $page, $revision, $message, $this->uid());
@@ -228,11 +240,66 @@ class ApiController extends Controller {
 		});
 	}
 
+	/**
+	 * The Changes to publish list: pages that are new, edited, moved or
+	 * deleted compared with their published version.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/pending')]
+	public function pending(int $wikiId): JSONResponse {
+		return $this->handle(function () use ($wikiId) {
+			$wiki = $this->wiki($wikiId);
+			return ['pending' => array_map(fn ($item) => [
+				'page' => $item['page'],
+				'change' => $item['change'],
+			], $this->publisher->pending($wiki))];
+		});
+	}
+
+	/**
+	 * Publishes several pending changes at once.
+	 *
+	 * @param list<int> $pageIds
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/publish')]
+	public function publishMany(int $wikiId, array $pageIds = [], ?string $message = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $pageIds, $message) {
+			$wiki = $this->editable($wikiId);
+			$ids = array_values(array_filter(array_map('intval', $pageIds), fn ($id) => $id > 0));
+			$pages = $this->publisher->publishMany($wiki, $ids, $message, $this->uid());
+			return ['published' => count($pages), 'pages' => $pages];
+		});
+	}
+
+	/**
+	 * Changes frontmatter properties for a plugin. The patch is a JSON object
+	 * string, so empty objects stay objects; a null value removes the key.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}/page/properties')]
+	public function setProperties(int $wikiId, string $path, string $patch, ?string $message = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $patch, $message) {
+			$wiki = $this->editable($wikiId);
+			$page = $this->pages->find($wiki, $path);
+			$decoded = json_decode($patch, false, 64);
+			if (!$decoded instanceof \stdClass) {
+				throw new \InvalidArgumentException('The properties must be a JSON object');
+			}
+			$page = $this->pages->setProperties($wiki, $page, get_object_vars($decoded), $this->uid(), $message);
+			return [
+				'page' => $page,
+				'working' => $this->pages->working($wiki, $page, $this->uid()),
+				'head' => $this->revisions->head($page),
+			];
+		});
+	}
+
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/page/unpublish')]
 	public function unpublish(int $wikiId, string $path): JSONResponse {
 		return $this->handle(function () use ($wikiId, $path) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			$page = $this->pages->findIncludingDeleted($wiki, $path);
 			return ['page' => $this->publisher->unpublish($page)];
 		});
@@ -263,7 +330,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/page/restore')]
 	public function restore(int $wikiId, string $path, int $revisionId): JSONResponse {
 		return $this->handle(function () use ($wikiId, $path, $revisionId) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			$page = $this->pages->find($wiki, $path);
 			$revision = $this->revisions->get($page, $revisionId);
 			$page = $this->pages->restore($wiki, $page, $revision, $this->uid());
@@ -275,7 +342,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}/page/draft')]
 	public function putDraft(int $wikiId, string $path, string $content, ?int $baseRevId = null, ?string $baseEtag = null): JSONResponse {
 		return $this->handle(function () use ($wikiId, $path, $content, $baseRevId, $baseEtag) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			$page = $this->pages->find($wiki, $path);
 			return ['draft' => $this->pages->putDraft($page, $this->uid(), $content, $baseRevId, $baseEtag)];
 		});
@@ -285,7 +352,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'DELETE', url: '/api/wikis/{wikiId}/page/draft')]
 	public function deleteDraft(int $wikiId, string $path): JSONResponse {
 		return $this->handle(function () use ($wikiId, $path) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			$page = $this->pages->find($wiki, $path);
 			$this->pages->deleteDraft($page, $this->uid());
 			return ['deleted' => true];
@@ -305,7 +372,7 @@ class ApiController extends Controller {
 			if (PathUtil::isIgnored($path)) {
 				throw new NotFoundException('File not found');
 			}
-			$node = $this->wikis->rootFolder($wiki)->get($path);
+			$node = $this->wikis->rootFolder($wiki, $this->uid())->get($path);
 			if (!$node instanceof File) {
 				throw new NotFoundException('File not found');
 			}
@@ -316,6 +383,93 @@ class ApiController extends Controller {
 	}
 
 	/**
+	 * An attachment exactly as it was when the page was published, from the
+	 * page's attachment manifest. Readers of the published page see these
+	 * bytes even if the file in the vault changed since.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/published-file')]
+	public function publishedFile(int $wikiId, string $page, string $path): Response {
+		try {
+			$wiki = $this->wiki($wikiId);
+			$entry = $this->pages->findIncludingDeleted($wiki, $page);
+			$manifest = json_decode($entry->getPublishedManifest() ?? '{}', true);
+			$path = PathUtil::normalize($path);
+			$item = is_array($manifest) ? ($manifest[$path] ?? null) : null;
+			if (!is_array($item) || !is_string($item['hash'] ?? null)) {
+				// Not pinned by this page (an image inside a transcluded note,
+				// for example): signed-in readers can see the vault file anyway.
+				if (PathUtil::isIgnored($path)) {
+					throw new NotFoundException('File not found');
+				}
+				$node = $this->wikis->rootFolder($wiki, $this->uid())->get($path);
+				if (!$node instanceof File) {
+					throw new NotFoundException('File not found');
+				}
+				return $this->stream($node->fopen('rb'), $node->getMimetype(), $node->getName(), $node->getSize(), $node->getEtag());
+			}
+			$bytes = $this->blobs->get($item['hash']);
+			$handle = fopen('php://temp', 'r+b');
+			if ($handle === false) {
+				throw new \RuntimeException('Could not buffer the file');
+			}
+			fwrite($handle, $bytes);
+			rewind($handle);
+			return $this->stream($handle, (string)($item['mime'] ?? 'application/octet-stream'), basename($path), strlen($bytes), $item['hash']);
+		} catch (\Throwable $e) {
+			return $this->error($e);
+		}
+	}
+
+	/**
+	 * A script from the wiki folder (such as a plugin's custom directives),
+	 * returned only when an editor approved this exact version. A changed
+	 * file stays off until someone approves it again.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/script')]
+	public function script(int $wikiId, string $path): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path) {
+			$wiki = $this->wiki($wikiId);
+			$path = PathUtil::normalize($path);
+			$node = $this->wikis->rootFolder($wiki, $this->uid())->get($path);
+			if (!$node instanceof File) {
+				throw new NotFoundException('Script not found');
+			}
+			$content = $node->getContent();
+			$hash = hash('sha256', $content);
+			$approved = $wiki->getSettingsArray()['approvedScripts'][$path] ?? null;
+			return [
+				'path' => $path,
+				'hash' => $hash,
+				'approved' => $approved === $hash,
+				'content' => $approved === $hash ? $content : null,
+			];
+		});
+	}
+
+	/**
+	 * Approves the current version of a script in the wiki folder.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/script/approve')]
+	public function approveScript(int $wikiId, string $path, string $hash): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $hash) {
+			$wiki = $this->editable($wikiId);
+			$path = PathUtil::normalize($path);
+			$node = $this->wikis->rootFolder($wiki, $this->uid())->get($path);
+			if (!$node instanceof File) {
+				throw new NotFoundException('Script not found');
+			}
+			if (hash('sha256', $node->getContent()) !== $hash) {
+				throw new \InvalidArgumentException('The script changed since you looked at it; review it again');
+			}
+			return ['wiki' => $this->wikis->approveScript($wiki, $path, $hash)];
+		});
+	}
+
+	/**
 	 * Saves an uploaded file (for example a pasted image) into the wiki's
 	 * attachment folder, following the Obsidian setting when there is one.
 	 */
@@ -323,12 +477,12 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/attachments')]
 	public function upload(int $wikiId, string $pagePath = ''): JSONResponse {
 		return $this->handle(function () use ($wikiId, $pagePath) {
-			$wiki = $this->wiki($wikiId);
+			$wiki = $this->editable($wikiId);
 			$upload = $this->request->getUploadedFile('file');
 			if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'])) {
 				throw new \InvalidArgumentException('No file was uploaded');
 			}
-			$root = $this->wikis->rootFolder($wiki);
+			$root = $this->wikis->rootFolder($wiki, $this->uid());
 			$folderPath = $this->attachmentFolder($root, PathUtil::normalize($pagePath));
 			$folder = $root;
 			if ($folderPath !== '') {
@@ -443,6 +597,17 @@ class ApiController extends Controller {
 		return $this->wikis->getForUser($id, $this->uid());
 	}
 
+	/**
+	 * The wiki, for an action that changes it.
+	 *
+	 * @throws ForbiddenException when the user may only read it
+	 */
+	private function editable(int $id): Wiki {
+		$wiki = $this->wiki($id);
+		$this->wikis->requireEditor($wiki, $this->uid());
+		return $wiki;
+	}
+
 	private function handle(callable $fn, int $status = Http::STATUS_OK): JSONResponse {
 		try {
 			return new JSONResponse($fn(), $status);
@@ -464,6 +629,9 @@ class ApiController extends Controller {
 		}
 		if ($e instanceof NotFoundException || $e instanceof \OCP\Files\NotFoundException) {
 			return new JSONResponse(['error' => $e->getMessage() ?: 'Not found'], Http::STATUS_NOT_FOUND);
+		}
+		if ($e instanceof ForbiddenException) {
+			return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
 		}
 		if ($e instanceof \InvalidArgumentException) {
 			return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);

@@ -93,6 +93,18 @@ class MarkdownRefs {
 	}
 
 	/**
+	 * Contents of fenced `base` code blocks (Bases embedded in a note).
+	 *
+	 * @return list<string>
+	 */
+	public static function baseBlocks(string $body): array {
+		if (preg_match_all('/^([ \t]*)(`{3,}|~{3,})[ \t]*base[ \t]*\n(.*?)^\1\2[ \t]*$/ms', $body, $m) === false) {
+			return [];
+		}
+		return $m[3];
+	}
+
+	/**
 	 * Removes heading (`#Heading`), block (`#^id`) and alias parts from a link
 	 * target, leaving the file part.
 	 */

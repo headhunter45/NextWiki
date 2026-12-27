@@ -13,6 +13,45 @@
 				:placeholder="t('nextwiki', 'None')"
 				:clearable="true" />
 
+			<h3>{{ t('nextwiki', 'Pages and data') }}</h3>
+			<NcCheckboxRadioSwitch v-model="folderNotes" value="beside" name="folder-notes" type="radio">
+				{{ t('nextwiki', 'A folder\'s page sits beside it (Engineering.md next to Engineering/)') }}
+			</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="folderNotes" value="inside" name="folder-notes" type="radio">
+				{{ t('nextwiki', 'A folder\'s page sits inside it (Engineering/Engineering.md)') }}
+			</NcCheckboxRadioSwitch>
+			<NcSelect
+				v-model="propertyFiles"
+				:options="dataFileOptions"
+				:multiple="true"
+				:input-label="t('nextwiki', 'Property files')"
+				:placeholder="t('nextwiki', 'None')" />
+			<p class="nw-muted">
+				{{ t('nextwiki', 'CSV or JSON files with a "file" column. Each row adds properties to the file it names, so 3D models, audio and images show up in Bases.') }}
+			</p>
+
+			<h3>{{ t('nextwiki', 'Plugin scripts') }}</h3>
+			<p class="nw-muted">
+				{{ t('nextwiki', 'Some plugins load a script from the wiki folder, such as custom directives. A script only runs after an editor approves it, and a changed script needs approving again.') }}
+			</p>
+			<ul v-if="Object.keys(wiki.settings?.approvedScripts ?? {}).length" class="nw-approved-scripts">
+				<li v-for="(hash, path) in wiki.settings.approvedScripts" :key="path">
+					<code>{{ path }}</code> <span class="nw-muted">{{ hash.slice(0, 12) }}</span>
+				</li>
+			</ul>
+			<div class="nw-settings-row">
+				<NcSelect v-model="scriptPath" :options="scriptOptions" :input-label="t('nextwiki', 'Review a script')" :placeholder="t('nextwiki', 'Pick a .js file')" />
+				<NcButton :disabled="!scriptPath || busy" @click="reviewScript">
+					{{ t('nextwiki', 'Review') }}
+				</NcButton>
+			</div>
+			<div v-if="scriptReview" class="nw-script-review">
+				<pre>{{ scriptReview.preview }}</pre>
+				<NcButton variant="primary" :disabled="busy" @click="approveScript">
+					{{ t('nextwiki', 'Approve this version') }}
+				</NcButton>
+			</div>
+
 			<h3>{{ t('nextwiki', 'Public site') }}</h3>
 			<p class="nw-muted">
 				{{ t('nextwiki', 'Anyone with the link can read published pages that are public. Only the published version of a page is shown, never the working copy.') }}
@@ -90,11 +129,17 @@ const homePage = ref<string | null>(props.wiki.homePage)
 const slug = ref(props.wiki.publicSlug ?? '')
 const publicEnabled = ref(props.wiki.publicEnabled)
 const publishDefault = ref<'opt-in' | 'all'>(props.wiki.publishDefault)
+const folderNotes = ref<'beside' | 'inside'>(props.wiki.settings?.folderNotes ?? 'beside')
+const propertyFiles = ref<string[]>(props.wiki.settings?.propertyFiles ?? [])
+const scriptPath = ref<string | null>(null)
+const scriptReview = ref<{ path: string, hash: string, preview: string } | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const reindexResult = ref('')
 const confirmRemove = ref(false)
 
+const dataFileOptions = computed(() => (state.current?.files ?? []).filter((f) => /\.(csv|json)$/i.test(f)))
+const scriptOptions = computed(() => (state.current?.files ?? []).filter((f) => /\.m?js$/i.test(f)))
 const pageOptions = computed(() => (state.current?.pages ?? []).map((p) => p.path))
 const publicUrlPreview = computed(() => (slug.value ? window.location.origin + generateUrl(`/apps/nextwiki/s/${slug.value}`) : t('nextwiki', 'Lowercase letters, digits and dashes')))
 
@@ -107,11 +152,47 @@ async function save() {
 			homePage: homePage.value,
 			publicSlug: slug.value.trim() || null,
 			publishDefault: publishDefault.value,
+			folderNotes: folderNotes.value,
+			propertyFiles: propertyFiles.value,
 		})
 		await api.updateWiki(props.wiki.id, { publicEnabled: publicEnabled.value })
 		await Promise.all([loadWikis(), openWiki(props.wiki.id, true)])
 		showSuccess(t('nextwiki', 'Settings saved'))
 		emit('close')
+	} catch (e) {
+		error.value = e instanceof Error ? e.message : String(e)
+	} finally {
+		busy.value = false
+	}
+}
+
+async function reviewScript() {
+	if (!scriptPath.value) {
+		return
+	}
+	busy.value = true
+	error.value = null
+	try {
+		const info = await api.script(props.wiki.id, scriptPath.value)
+		const text = await api.fileText(props.wiki.id, scriptPath.value)
+		scriptReview.value = { path: info.path, hash: info.hash, preview: text.length > 4000 ? `${text.slice(0, 4000)}\n…` : text }
+	} catch (e) {
+		error.value = e instanceof Error ? e.message : String(e)
+	} finally {
+		busy.value = false
+	}
+}
+
+async function approveScript() {
+	if (!scriptReview.value) {
+		return
+	}
+	busy.value = true
+	try {
+		await api.approveScript(props.wiki.id, scriptReview.value.path, scriptReview.value.hash)
+		showSuccess(t('nextwiki', 'Approved {path}', { path: scriptReview.value.path }))
+		scriptReview.value = null
+		await openWiki(props.wiki.id, true)
 	} catch (e) {
 		error.value = e instanceof Error ? e.message : String(e)
 	} finally {

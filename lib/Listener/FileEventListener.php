@@ -59,7 +59,7 @@ class FileEventListener implements IEventListener {
 		if (!$node instanceof File) {
 			return;
 		}
-		foreach ($this->wikis->wikisForPath($node->getPath()) as $match) {
+		foreach ($this->wikis->wikisForNode($node) as $match) {
 			$relative = $match['relative'];
 			if ($relative === '' || PathUtil::isIgnored($relative)) {
 				continue;
@@ -74,8 +74,7 @@ class FileEventListener implements IEventListener {
 	}
 
 	private function deleted(Node $node): void {
-		$path = $node->getPath();
-		foreach ($this->wikis->wikisForPath($path) as $match) {
+		foreach ($this->wikis->wikisForNode($node) as $match) {
 			$wiki = $this->wikis->get($match['wiki']);
 			$relative = $match['relative'];
 			if ($relative === '') {
@@ -94,27 +93,19 @@ class FileEventListener implements IEventListener {
 	}
 
 	private function renamed(Node $source, Node $target): void {
-		$from = $source->getPath();
-		$to = $target->getPath();
-
-		if ($target instanceof Folder) {
-			$this->wikis->handleFolderMoved($target->getId(), $to);
-			$this->wikis->handleAncestorMoved($from, $to);
-		}
-
 		$fromMatches = [];
-		foreach ($this->wikis->wikisForPath($from) as $match) {
+		foreach ($this->wikis->wikisForNode($source) as $match) {
 			$fromMatches[$match['wiki']] = $match['relative'];
 		}
 		$toMatches = [];
-		foreach ($this->wikis->wikisForPath($to) as $match) {
+		foreach ($this->wikis->wikisForNode($target) as $match) {
 			$toMatches[$match['wiki']] = $match['relative'];
 		}
 
 		foreach ($fromMatches as $wikiId => $relativeFrom) {
 			$wiki = $this->wikis->get($wikiId);
 			if ($relativeFrom === '') {
-				continue; // The wiki folder itself moved; handled above.
+				continue; // The wiki folder itself moved; it is found by ID.
 			}
 			if (isset($toMatches[$wikiId])) {
 				$this->index->moved($wiki, $relativeFrom, $toMatches[$wikiId]);

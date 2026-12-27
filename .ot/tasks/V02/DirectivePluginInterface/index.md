@@ -1,11 +1,12 @@
 ---
 id: d78c2299-5317-4e9d-9c6f-fe4469c87d67
-title: Directive plugin interface
+title: Plugin interface: directives, card actions, property writes
 type: feature
-status: triage
+status: planned
 size: medium
 created_at: 2026-12-27T00:16:57.181516+00:00
-parent: 0faaa4d4-576e-4f4d-86b2-1617fb36609f
+updated_at: 2026-12-27T20:46:57.890269+00:00
+parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude
   email: noreply@anthropic.com
@@ -29,4 +30,4 @@ Describe the user-facing feature or enhancement.
 Architecture decisions and technical implementation details.
 
 ## Overview
-One registration call for code-block languages and ::: directives; port the first custom plugins.
+registerDirective, registerCardAction, setProperties; plugin approval pinned to a code hash; obsidian:// link handlers.

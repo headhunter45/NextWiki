@@ -16,6 +16,8 @@ use OCP\AppFramework\Db\Entity;
  * One markdown page of a wiki, together with its metadata index entry and
  * the pointer to its published revision.
  *
+ * @method string|null getPublishedPath()
+ * @method void setPublishedPath(?string $publishedPath)
  * @method int getWikiId()
  * @method void setWikiId(int $wikiId)
  * @method int getFileId()
@@ -75,6 +77,7 @@ class Page extends Entity implements JsonSerializable {
 	protected $publishedRevId = null;
 	protected $publishedAt = null;
 	protected $publishedBy = null;
+	protected $publishedPath = null;
 	protected $publishedTitle = null;
 	protected $publishedFrontmatter = null;
 	protected $publishFlag = null;
@@ -86,7 +89,7 @@ class Page extends Entity implements JsonSerializable {
 		foreach (['wikiId', 'fileId', 'size', 'mtime', 'headRevId', 'publishedRevId', 'publishedAt', 'publishFlag', 'deletedAt', 'updatedAt'] as $field) {
 			$this->addType($field, 'integer');
 		}
-		foreach (['path', 'name', 'title', 'frontmatter', 'tags', 'links', 'contentHash', 'publishedBy', 'publishedTitle', 'publishedFrontmatter', 'publishedManifest'] as $field) {
+		foreach (['path', 'name', 'title', 'frontmatter', 'tags', 'links', 'contentHash', 'publishedBy', 'publishedPath', 'publishedTitle', 'publishedFrontmatter', 'publishedManifest'] as $field) {
 			$this->addType($field, 'string');
 		}
 	}
@@ -98,6 +101,31 @@ class Page extends Entity implements JsonSerializable {
 	/**
 	 * Whether the page has changes newer than its published revision.
 	 */
+	/**
+	 * Renamed or moved since it was published. Readers keep seeing it at the
+	 * old path until the move is published.
+	 */
+	public function isMoved(): bool {
+		return $this->getPublishedRevId() !== null && $this->getPublishedPath() !== null && $this->getPublishedPath() !== $this->getPath();
+	}
+
+	/**
+	 * What publishing this page would change for readers, or null when
+	 * nothing: new (never published), edited, moved or deleted.
+	 */
+	public function pendingChange(): ?string {
+		if ($this->getDeletedAt() !== null) {
+			return $this->getPublishedRevId() !== null ? 'deleted' : null;
+		}
+		if ($this->getPublishedRevId() === null) {
+			return 'new';
+		}
+		if ($this->getPublishedRevId() !== $this->getHeadRevId()) {
+			return 'edited';
+		}
+		return $this->isMoved() ? 'moved' : null;
+	}
+
 	public function hasUnpublishedChanges(): bool {
 		return $this->getPublishedRevId() === null || $this->getPublishedRevId() !== $this->getHeadRevId();
 	}
@@ -135,9 +163,12 @@ class Page extends Entity implements JsonSerializable {
 			'publishedRevId' => $this->getPublishedRevId(),
 			'publishedAt' => $this->getPublishedAt(),
 			'publishedBy' => $this->getPublishedBy(),
+			'publishedPath' => $this->getPublishedPath(),
 			'publishedTitle' => $this->getPublishedTitle(),
 			'publishFlag' => $this->getPublishFlag() === null ? null : $this->getPublishFlag() === 1,
-			'unpublishedChanges' => $this->hasUnpublishedChanges(),
+			'unpublishedChanges' => $this->hasUnpublishedChanges() || $this->isMoved(),
+			'pendingChange' => $this->pendingChange(),
+			'deleted' => $this->getDeletedAt() !== null,
 		];
 	}
 }

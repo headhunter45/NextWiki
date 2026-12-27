@@ -1,0 +1,201 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tom Hicks <headhunter3@gmail.com>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/**
+ * The plugin interface. Plugins are scripts that the Nextcloud admin installs
+ * (bundled with the app or added by another app); they are never loaded from
+ * a wiki folder. A plugin calls `window.NextWiki.register(...)` once the
+ * `nextwiki:ready` event fires, or right away if `window.NextWiki` exists.
+ *
+ * What a plugin can add:
+ * - section renderers that draw whole blocks (directives such as `:::if`),
+ * - buttons on Bases cards and table rows,
+ * - handlers for `obsidian://<name>?...` links,
+ * - CodeMirror extensions for the editor (live preview decorations),
+ * - side panels next to a page (for example a state inspector).
+ *
+ * Writes go through `setProperties`, which changes only the touched keys and
+ * lands in the working copy until the next publish.
+ */
+
+import * as cmState from '@codemirror/state'
+import * as cmView from '@codemirror/view'
+import { api } from './api.ts'
+import { editorLivePreviewField } from './editor/livePreview.ts'
+import type { SectionPlugin } from './render/index.ts'
+
+export { parseProtocolUrl } from './protocolUrl.ts'
+
+export type ViewMode = 'working' | 'published' | 'export'
+
+export interface PageInfo {
+	wikiId: number
+	path: string
+	/** Properties of the version on screen. */
+	frontmatter: Record<string, unknown>
+	mode: ViewMode
+	/** Whether this user may write (editors on the working copy). */
+	canWrite: boolean
+}
+
+export interface PluginHelpers {
+	/** Changes properties of a page; null removes a key. Rejected for readers. */
+	setProperties(path: string, patch: Record<string, unknown>, message?: string): Promise<void>
+	/** Index data of every page (path, title, frontmatter). */
+	pages(): Array<{ path: string, title: string, frontmatter: Record<string, unknown> }>
+	/** Markdown of a page in the current view. */
+	loadNote(path: string): Promise<string | null>
+	/** Text of a script in the wiki folder, only if an editor approved this exact version. */
+	loadApprovedScript(path: string): Promise<string | null>
+	/** Shows a short message. */
+	notify(message: string, type?: 'info' | 'success' | 'error'): void
+	/** Asks the page to render again (after state changes). */
+	refresh(): void
+}
+
+export interface SectionContext extends PageInfo {
+	source: string
+	lineStart: number
+	lineEnd: number
+	helpers: PluginHelpers
+}
+
+export interface SectionRenderer {
+	id: string
+	/** Whether the plugin draws this block of markdown. */
+	claims(markdown: string): boolean
+	/** Draws into the element; returns a cleanup function. */
+	mount(el: HTMLElement, ctx: SectionContext): void | (() => void)
+	/** Safe to run in the static export (no writes, no private data). */
+	exportSafe?: boolean
+}
+
+export interface CardRow {
+	/** Wiki path of the row's note (or `file.csv#3` for data rows). */
+	path: string
+	values: Record<string, unknown>
+}
+
+export interface CardAction {
+	id: string
+	label: string
+	when?(row: CardRow): boolean
+	run(row: CardRow, helpers: PluginHelpers): void | Promise<void>
+}
+
+export type ProtocolHandler = (params: Record<string, string>, helpers: PluginHelpers) => void | Promise<void>
+
+export interface SidePanel {
+	id: string
+	title: string
+	mount(el: HTMLElement, ctx: PageInfo & { helpers: PluginHelpers }): void | (() => void)
+}
+
+export interface PluginDefinition {
+	id: string
+	sections?: SectionRenderer[]
+	cardActions?: CardAction[]
+	protocolHandlers?: Record<string, ProtocolHandler>
+	editorExtensions?: Array<cmState.Extension | ((info: PageInfo & { helpers: PluginHelpers }) => cmState.Extension)>
+	panels?: SidePanel[]
+}
+
+const plugins = new Map<string, PluginDefinition>()
+const listeners = new Set<() => void>()
+
+export function register(plugin: PluginDefinition): void {
+	plugins.set(plugin.id, plugin)
+	for (const listener of listeners) {
+		listener()
+	}
+}
+
+export function onPluginsChanged(listener: () => void): () => void {
+	listeners.add(listener)
+	return () => listeners.delete(listener)
+}
+
+export function allPlugins(): PluginDefinition[] {
+	return [...plugins.values()]
+}
+
+export function sectionRenderers(mode: ViewMode): SectionRenderer[] {
+	return allPlugins().flatMap((p) => p.sections ?? []).filter((s) => mode !== 'export' || s.exportSafe)
+}
+
+/** For the renderer: which blocks plugins claim. */
+export function sectionClaims(mode: ViewMode): SectionPlugin[] {
+	return sectionRenderers(mode).map((s) => ({ id: s.id, claims: (md: string) => s.claims(md) }))
+}
+
+export function cardActions(row: CardRow): CardAction[] {
+	return allPlugins().flatMap((p) => p.cardActions ?? []).filter((a) => !a.when || a.when(row))
+}
+
+export function protocolHandler(name: string): ProtocolHandler | undefined {
+	for (const plugin of allPlugins()) {
+		const handler = plugin.protocolHandlers?.[name]
+		if (handler) {
+			return handler
+		}
+	}
+	return undefined
+}
+
+export function panels(): SidePanel[] {
+	return allPlugins().flatMap((p) => p.panels ?? [])
+}
+
+export function editorExtensions(info: PageInfo & { helpers: PluginHelpers }): cmState.Extension[] {
+	return allPlugins().flatMap((p) => p.editorExtensions ?? []).map((e) => (typeof e === 'function' ? e(info) : e))
+}
+
+/** Helpers bound to a wiki; writes need edit access and the working copy. */
+export function makeHelpers(wikiId: number, canWrite: boolean, options: {
+	pages: PluginHelpers['pages']
+	loadNote: PluginHelpers['loadNote']
+	notify: PluginHelpers['notify']
+	refresh: PluginHelpers['refresh']
+	onWritten?: (path: string) => void
+}): PluginHelpers {
+	return {
+		async setProperties(path, patch, message) {
+			if (!canWrite) {
+				throw new Error('You can only change pages while editing the working copy')
+			}
+			await api.setProperties(wikiId, path, patch, message)
+			options.onWritten?.(path)
+		},
+		pages: options.pages,
+		loadNote: options.loadNote,
+		loadApprovedScript: (path) => api.approvedScript(wikiId, path),
+		notify: options.notify,
+		refresh: options.refresh,
+	}
+}
+
+declare global {
+	interface Window {
+		NextWiki?: {
+			version: number
+			register: typeof register
+			/** Shared CodeMirror modules, so plugin extensions use the editor's instances. */
+			codemirror: { state: typeof cmState, view: typeof cmView, editorLivePreviewField: typeof editorLivePreviewField }
+		}
+	}
+}
+
+/** Publishes the plugin interface on window and tells waiting plugins. */
+export function exposePluginApi(): void {
+	if (window.NextWiki) {
+		return
+	}
+	window.NextWiki = {
+		version: 1,
+		register,
+		codemirror: { state: cmState, view: cmView, editorLivePreviewField },
+	}
+	window.dispatchEvent(new CustomEvent('nextwiki:ready'))
+}

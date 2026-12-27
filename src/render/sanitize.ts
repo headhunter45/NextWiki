@@ -22,6 +22,11 @@ const dataAttributes = [
 	'dataDirective',
 	'dataHref',
 	'dataTag',
+	'dataPlugin',
+	'dataPath',
+	'dataLineStart',
+	'dataLineEnd',
+	'dataSource',
 ]
 
 /**

@@ -13,6 +13,7 @@ import { api, type ObsidianSettings, type PageInfo, type Wiki } from './api.ts'
 import { parseProperties } from './render/frontmatter.ts'
 import { LinkResolver } from './render/resolve.ts'
 import type { BaseRow } from './render/bases/engine.ts'
+import { type DataRecord, parseDataFile, propertiesByFile, recordsToRows } from './render/bases/data.ts'
 
 interface State {
 	wikis: Wiki[]
@@ -23,6 +24,8 @@ interface State {
 		obsidian: ObsidianSettings
 		pages: PageInfo[]
 		files: string[]
+		/** Properties for files from the wiki's property files. */
+		fileProperties: Map<string, DataRecord>
 	} | null
 	loading: boolean
 	error: string | null
@@ -49,7 +52,9 @@ export async function openWiki(id: number, force = false): Promise<void> {
 	state.error = null
 	try {
 		const [info, list] = await Promise.all([api.getWiki(id), api.listPages(id)])
-		state.current = { wiki: info.wiki, rootPath: info.rootPath, obsidian: info.obsidian, pages: list.pages, files: list.files }
+		state.current = { wiki: info.wiki, rootPath: info.rootPath, obsidian: info.obsidian, pages: list.pages, files: list.files, fileProperties: new Map() }
+		dataCache.clear()
+		loadPropertyFiles().catch(() => undefined)
 	} catch (e) {
 		state.current = null
 		state.error = e instanceof Error ? e.message : String(e)
@@ -83,6 +88,71 @@ export function updatePage(page: PageInfo): void {
 	}
 }
 
+/** Whether the signed-in user may edit and publish in the open wiki. */
+export const canEdit = computed(() => state.current?.wiki.canEdit ?? false)
+
+/**
+ * The pages a reader sees: published pages at their published path and
+ * title. Editors see every page as it is in the working copy.
+ */
+export function visiblePages(): PageInfo[] {
+	const pages = state.current?.pages ?? []
+	if (canEdit.value) {
+		return pages
+	}
+	return pages
+		.filter((p) => p.publishedRevId !== null)
+		.map((p) => ({ ...p, path: p.publishedPath ?? p.path, title: p.publishedTitle ?? p.title }))
+}
+
+const dataCache = new Map<string, Promise<DataRecord[]>>()
+
+/** Records of a CSV or JSON data file in the working copy, parsed once per wiki visit. */
+export function dataRecords(path: string, pointer = ''): Promise<DataRecord[]> {
+	const id = state.current?.wiki.id
+	if (id === undefined) {
+		return Promise.resolve([])
+	}
+	const key = `${path}#${pointer}`
+	let pending = dataCache.get(key)
+	if (!pending) {
+		pending = api.fileText(id, path).then((text: string) => parseDataFile(path, text, pointer))
+		dataCache.set(key, pending)
+	}
+	return pending
+}
+
+export function forgetData(): void {
+	dataCache.clear()
+}
+
+async function loadPropertyFiles(): Promise<void> {
+	const current = state.current
+	if (!current) {
+		return
+	}
+	const merged = new Map<string, DataRecord>()
+	for (const file of current.wiki.settings?.propertyFiles ?? []) {
+		try {
+			for (const [path, props] of propertiesByFile(await dataRecords(file))) {
+				merged.set(path, { ...(merged.get(path) ?? {}), ...props })
+			}
+		} catch {
+			// A broken property file shouldn't break the wiki; Bases just lack its properties.
+		}
+	}
+	if (state.current === current) {
+		current.fileProperties = merged
+	}
+}
+
+export { recordsToRows }
+
+/** Page data handed to plugins. */
+export function pluginPages(): Array<{ path: string, title: string, frontmatter: Record<string, unknown> }> {
+	return visiblePages().map((p) => ({ path: p.path, title: p.title, frontmatter: parseProperties(p.frontmatter).properties }))
+}
+
 export const resolver = computed(() => new LinkResolver(state.current?.files ?? []))
 
 export function findPage(path: string): PageInfo | undefined {
@@ -104,9 +174,11 @@ export function backlinks(path: string): PageInfo[] {
  */
 export function baseRows(): BaseRow[] {
 	const r = resolver.value
-	return (state.current?.pages ?? []).map((page) => ({
+	const extra = state.current?.fileProperties ?? new Map<string, DataRecord>()
+	const pageRows: BaseRow[] = (state.current?.pages ?? []).map((page) => ({
 		path: page.path,
-		properties: parseProperties(page.frontmatter).properties,
+		// A note's own frontmatter wins over a property file.
+		properties: { ...(extra.get(page.path) ?? {}), ...parseProperties(page.frontmatter).properties },
 		tags: page.tags,
 		links: page.links
 			.map((link) => r.resolve(link.target.split('#')[0].split('|')[0], page.path))
@@ -114,4 +186,13 @@ export function baseRows(): BaseRow[] {
 		size: page.size,
 		mtime: page.mtime * 1000,
 	}))
+	// Files that can't have frontmatter (3D models, audio) show up in Bases
+	// when a property file describes them.
+	const files = new Set(state.current?.files ?? [])
+	for (const [path, properties] of extra) {
+		if (!/\.md$/i.test(path) && files.has(path)) {
+			pageRows.push({ path, properties, tags: [], links: [], size: 0, mtime: 0 })
+		}
+	}
+	return pageRows
 }

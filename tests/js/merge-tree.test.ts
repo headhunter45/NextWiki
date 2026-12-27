@@ -32,7 +32,7 @@ function page(path: string, title?: string): PageInfo {
 	return {
 		id: path.length, wikiId: 1, fileId: 1, path, name: path, title: title ?? path.replace(/^.*\//, '').replace(/\.md$/, ''),
 		frontmatter: null, tags: [], links: [], size: 0, mtime: 0, headRevId: 1, publishedRevId: null, publishedAt: null,
-		publishedBy: null, publishedTitle: null, publishFlag: null, unpublishedChanges: true,
+		publishedBy: null, publishedTitle: null, publishFlag: null, publishedPath: null, unpublishedChanges: true, pendingChange: 'new', deleted: false,
 	}
 }
 
@@ -52,5 +52,15 @@ describe('buildTree', () => {
 		expect(engineering.children.map((n) => n.label)).toEqual(['Onboarding'])
 		expect(tree[2].page?.path).toBe('Sales.md')
 		expect(tree[2].children.map((n) => n.label)).toEqual(['Leads'])
+	})
+
+	it('prefers folder notes beside the folder, or inside when set', () => {
+		const pages = [page('Engineering.md', 'Beside'), page('Engineering/Engineering.md', 'Inside'), page('Engineering/Onboarding.md')]
+		const beside = buildTree(pages, null)
+		expect(beside[0].page?.path).toBe('Engineering.md')
+		expect(beside[0].children.map((n) => n.label)).toEqual(['Inside', 'Onboarding'])
+		const inside = buildTree(pages, null, 'inside')
+		expect(inside.find((n) => n.children.length)?.page?.path).toBe('Engineering/Engineering.md')
+		expect(inside.map((n) => n.label)).toContain('Beside')
 	})
 })
