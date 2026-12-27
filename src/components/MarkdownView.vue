@@ -26,6 +26,8 @@ const props = defineProps<{
 	baseRows?: () => import('../render/bases/engine.ts').BaseRow[]
 	loadBase?: (path: string) => Promise<string>
 	baseLink?: (path: string) => string
+	/** URL prefix handled by the router; links under it don't reload the page. */
+	routerBase?: string
 }>()
 
 const emit = defineEmits<{
@@ -99,7 +101,7 @@ function onClick(event: MouseEvent) {
 		return
 	}
 	const href = anchor.getAttribute('href')
-	const appBase = generateUrl('/apps/nextwiki/')
+	const appBase = props.routerBase ?? generateUrl('/apps/nextwiki/')
 	if (href && href.startsWith(appBase) && !href.includes('/api/')) {
 		event.preventDefault()
 		router.push(href.slice(appBase.length - 1))

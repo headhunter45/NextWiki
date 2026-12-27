@@ -1,0 +1,95 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tom Hicks <headhunter3@gmail.com>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import axios from '@nextcloud/axios'
+import { generateUrl } from '@nextcloud/router'
+import { reactive } from 'vue'
+import type { PageInfo } from './api.ts'
+import { parseProperties } from './render/frontmatter.ts'
+import type { BaseRow } from './render/bases/engine.ts'
+import type { PublicPageSummary, PublicSite } from './publicContext.ts'
+
+export const site = reactive({
+	slug: '',
+	title: '',
+	homePage: null as string | null,
+	pages: [] as PublicPageSummary[],
+	files: [] as string[],
+	loaded: false,
+	error: null as string | null,
+})
+
+const contentCache = new Map<string, Promise<string | null>>()
+
+export function apiBase(): string {
+	return generateUrl(`/apps/nextwiki/api/public/${site.slug}`)
+}
+
+export function siteBase(): string {
+	return generateUrl(`/apps/nextwiki/s/${site.slug}/`)
+}
+
+export async function loadSite(slug: string): Promise<void> {
+	site.slug = slug
+	try {
+		const { data } = await axios.get(`${apiBase()}/pages`)
+		site.title = data.wiki.title
+		site.homePage = data.wiki.homePage
+		site.pages = data.pages
+		site.files = data.files
+	} catch {
+		site.error = 'This wiki is not available.'
+	} finally {
+		site.loaded = true
+	}
+}
+
+export function loadPublished(path: string): Promise<string | null> {
+	let cached = contentCache.get(path)
+	if (!cached) {
+		cached = axios.get(`${apiBase()}/page`, { params: { path } })
+			.then(({ data }) => String(data.content))
+			.catch(() => null)
+		contentCache.set(path, cached)
+	}
+	return cached
+}
+
+export function publicSite(): PublicSite {
+	return { base: siteBase(), api: apiBase(), files: site.files, loadPublished }
+}
+
+/** Bases rows on public pages: published properties of public pages only. */
+export function publicBaseRows(): BaseRow[] {
+	return site.pages.map((page) => {
+		const properties = parseProperties(page.frontmatter).properties
+		const tags = Array.isArray(properties.tags) ? properties.tags.map((t) => String(t).replace(/^#/, '')) : []
+		return { path: page.path, properties, tags, links: [], size: 0, mtime: (page.publishedAt ?? 0) * 1000 }
+	})
+}
+
+/** Page summaries shaped for the shared page tree builder. */
+export function treePages(): PageInfo[] {
+	return site.pages.map((page, i) => ({
+		id: i + 1,
+		wikiId: 0,
+		fileId: 0,
+		path: page.path,
+		name: page.path.replace(/^.*\//, '').replace(/\.md$/i, ''),
+		title: page.title,
+		frontmatter: null,
+		tags: [],
+		links: [],
+		size: 0,
+		mtime: page.publishedAt ?? 0,
+		headRevId: null,
+		publishedRevId: 1,
+		publishedAt: page.publishedAt,
+		publishedBy: null,
+		publishedTitle: page.title,
+		publishFlag: true,
+		unpublishedChanges: false,
+	}))
+}

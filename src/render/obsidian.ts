@@ -182,7 +182,9 @@ export function remarkObsidian(options: ObsidianOptions) {
 	}
 
 	function missing(label: string, file: string): Nodes {
-		const props = { className: ['internal-link', 'is-unresolved'], dataHref: file }
+		// No data-href here: on public pages the target of a missing link may be
+		// the name of a private page.
+		const props = { className: ['internal-link', 'is-unresolved'] }
 		if (ctx.createHref && file && (!/\.[A-Za-z0-9]{1,8}$/.test(file) || isMarkdown(file))) {
 			return { type: 'link', url: ctx.createHref(file), children: [text(label)], data: { hProperties: props } } as Link
 		}

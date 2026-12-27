@@ -64,7 +64,7 @@ describe('wikilinks', () => {
 
 	it('renders missing pages as plain text without a create link', async () => {
 		const out = await html('[[Nowhere]]', { createHref: undefined })
-		expect(out).toContain('<span class="internal-link is-unresolved" data-href="Nowhere">Nowhere</span>')
+		expect(out).toContain('<span class="internal-link is-unresolved">Nowhere</span>')
 	})
 
 	it('treats files the reader may not see as missing', async () => {

@@ -32,7 +32,7 @@ Constraints from Nextcloud itself:
 
 - Storage is abstracted. A user’s files may sit on local disk, S3 primary storage, external storage or a Team folder, so the app must use the Files API and never assume a local path.
 - The app is PHP on the server and Vue/TypeScript in the browser. Anything that must run on every request (public pages, indexing) has to work in PHP or be precomputed.
-- Current stable is Nextcloud 34 (Hub 26 Spring), with 33 and 32 still maintained. Targeting 33+ is a reasonable floor.
+- Current stable is Nextcloud 35, with 34, 33 and 32 still maintained. The app targets 33 to 35.
 
 ## Prior art and what to borrow
 
@@ -265,6 +265,15 @@ Every client writes to the same vault folder; the app listens to those writes, k
 - **Frontend (Vue + TypeScript):** the reader, the CodeMirror editor with preview, history and diff views, and settings. It shares the renderer package with public pages and export.
 - **Integrations:** a Files sidebar tab or action (“Open in wiki”), a unified search provider, and later a dashboard widget for recent changes.
 - **Nothing extra to install:** no git binary, no Node on the server, no separate container. AppAPI stays a fallback for server-side rendering.
+
+## Implementation notes (MVP)
+
+Where the MVP differs from the design above:
+
+- Public pages render in the visitor's browser with the shared renderer. Caching sanitized HTML on the server at publish time is deferred until search indexing matters.
+- Attachment manifests are built at publish time already (planned for v0.2), because public pages need them to serve attachments safely.
+- The server reads a flat subset of YAML frontmatter itself instead of bundling a YAML library; the browser parses full YAML.
+- One owner per wiki. Sharing a wiki with other users is a follow-up.
 
 ## MVP scope and roadmap
 

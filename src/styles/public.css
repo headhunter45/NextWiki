@@ -1,0 +1,17 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tom Hicks <headhunter3@gmail.com>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+.nw-public { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; max-width: 1200px; margin: 0 auto; padding: 24px; }
+.nw-public-nav { font-size: 0.95em; }
+.nw-public-title { display: block; font-weight: bold; font-size: 1.15em; margin-bottom: 12px; }
+.nw-public-node a, .nw-public-folder { display: block; padding: 3px 0; }
+.nw-public-node a.active { font-weight: bold; }
+.nw-public-folder { color: var(--color-text-maxcontrast); }
+.nw-public-children { padding-inline-start: 12px; }
+.nw-public-page h1 { font-size: 2em; font-weight: bold; margin-bottom: 16px; }
+.nw-public-index { list-style: disc; padding-inline-start: 1.5em; }
+.nw-muted { color: var(--color-text-maxcontrast); }
+@media (max-width: 800px) {
+	.nw-public { grid-template-columns: minmax(0, 1fr); }
+}
