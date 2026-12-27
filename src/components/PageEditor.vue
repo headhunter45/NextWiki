@@ -45,6 +45,7 @@
 		<NcNoteCard v-if="mergeNote" :type="mergeConflicts ? 'warning' : 'info'" :text="mergeNote" />
 		<NcNoteCard v-if="error" type="error" :text="error" />
 
+		<div class="nw-editor-body" :class="{ 'with-panels': sidePanels.length }">
 		<div class="nw-editor-panes" :class="{ 'with-preview': editorMode === 'source', 'reading': editorMode === 'reading' }">
 			<CodeEditor
 				v-show="editorMode !== 'reading'"
@@ -64,9 +65,18 @@
 					:base-rows="baseRows"
 					:load-base="loadBase"
 					:load-data="dataRecords"
-					:page="{ wikiId, path: detail.page.path, mode: 'working', canWrite: false }"
-					:helpers="previewHelpers" />
+					:page="{ wikiId, path: detail.page.path, mode: 'working', canWrite: true }"
+					:helpers="editorHelpers" />
 			</div>
+		</div>
+		<aside v-if="sidePanels.length" class="nw-editor-aside">
+			<PluginPanel
+				v-for="panel in sidePanels"
+				:key="panel.id"
+				:panel="panel"
+				:page="editingPage"
+				:helpers="editorHelpers" />
+		</aside>
 		</div>
 
 		<PublishDialog
@@ -88,11 +98,14 @@ import { ApiError, api, type Conflict, type PageDetail } from '../api.ts'
 import { appContext } from '../context.ts'
 import { threeWayMerge } from '../merge.ts'
 import type { LinkSources } from '../editor/links.ts'
-import { editorExtensions, makeHelpers } from '../plugins.ts'
+import { patchFrontmatter } from '../editor/frontmatterPatch.ts'
+import { type PluginHelpers, editorExtensions, makeHelpers, onPluginsChanged, panels } from '../plugins.ts'
+import { parseProperties, splitFrontmatter } from '../render/frontmatter.ts'
 import { baseRows, dataRecords, pluginPages, resolver, state, updatePage } from '../store.ts'
 import { relative } from '../time.ts'
 import CodeEditor from './CodeEditor.vue'
 import MarkdownView from './MarkdownView.vue'
+import PluginPanel from './PluginPanel.vue'
 import PublishDialog from './PublishDialog.vue'
 
 const props = defineProps<{ wikiId: number, detail: PageDetail }>()
@@ -146,27 +159,50 @@ const linkSources: LinkSources = {
 	loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
 }
 
+/**
+ * Plugin helpers while editing. Property changes to the page being edited
+ * go into the editor's text and are saved with it; changes to other pages
+ * go to their working copies as usual.
+ */
+const baseHelpers = makeHelpers(props.wikiId, true, {
+	pages: pluginPages,
+	loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
+	notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
+	refresh: () => undefined,
+})
+const editorHelpers: PluginHelpers = {
+	...baseHelpers,
+	async setProperties(path, patch, message) {
+		if (path === props.detail.page.path) {
+			content.value = patchFrontmatter(content.value, patch)
+			return
+		}
+		await baseHelpers.setProperties(path, patch, message)
+	},
+}
+
 const pluginExtensions = editorExtensions({
 	wikiId: props.wikiId,
 	path: props.detail.page.path,
 	frontmatter: {},
 	mode: 'working',
 	canWrite: true,
-	helpers: makeHelpers(props.wikiId, true, {
-		pages: pluginPages,
-		loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
-		notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
-		refresh: () => undefined,
-	}),
+	helpers: editorHelpers,
 })
 
-// The preview is read-only for plugins: the text being typed isn't saved yet.
-const previewHelpers = makeHelpers(props.wikiId, false, {
-	pages: pluginPages,
-	loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
-	notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
-	refresh: () => undefined,
-})
+// Properties of the text being edited, recomputed only when the frontmatter itself changes.
+const frontmatterRaw = computed(() => splitFrontmatter(debouncedContent.value).raw)
+const editingPage = computed(() => ({
+	wikiId: props.wikiId,
+	path: props.detail.page.path,
+	mode: 'working' as const,
+	canWrite: true,
+	frontmatter: parseProperties(frontmatterRaw.value).properties,
+}))
+const pluginVersion = ref(0)
+const stopPlugins = onPluginsChanged(() => pluginVersion.value++)
+onBeforeUnmount(stopPlugins)
+const sidePanels = computed(() => (pluginVersion.value >= 0 ? panels() : []))
 
 function linkTargets() {
 	const pages = state.current?.pages ?? []

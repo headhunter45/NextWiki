@@ -22,7 +22,7 @@
 .nw-version-switch { display: inline-flex; border: 1px solid var(--color-border); border-radius: var(--border-radius-pill, 20px); overflow: hidden; margin-bottom: 16px; }
 .nw-version-switch button { border: none; border-radius: 0; margin: 0; background: transparent; padding: 4px 14px; }
 .nw-version-switch button.active { background: var(--color-primary-element); color: var(--color-primary-element-text); }
-.nw-page-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 32px; }
+.nw-page-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; }
 .nw-page-aside { font-size: 0.95em; }
 .nw-page-aside h3 { font-size: 1em; margin-top: 0; }
 .nw-page-aside > * { margin-bottom: 20px; }
@@ -150,3 +150,12 @@
 .nw-json-key {
 	font-weight: 600;
 }
+
+.nw-editor-body.with-panels { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.nw-editor-aside { max-height: calc(100vh - 220px); overflow-y: auto; }
+@media (max-width: 1100px) {
+	.nw-editor-body.with-panels { grid-template-columns: minmax(0, 1fr); }
+}
+
+.nw-page-aside, .nw-editor-aside { min-width: 0; }
+.nw-plugin-panel { min-width: 0; overflow-x: hidden; }
