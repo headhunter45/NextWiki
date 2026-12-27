@@ -249,6 +249,18 @@ class WikiService {
 	}
 
 	/**
+	 * Records that an editor approved this exact version of a script.
+	 */
+	public function approveScript(Wiki $wiki, string $path, string $hash): Wiki {
+		$settings = $wiki->getSettingsArray();
+		$approved = is_array($settings['approvedScripts'] ?? null) ? $settings['approvedScripts'] : [];
+		$approved[$path] = $hash;
+		$settings['approvedScripts'] = $approved;
+		$wiki->setSettingsArray($settings);
+		return $this->wikis->update($wiki);
+	}
+
+	/**
 	 * Unregisters the wiki: removes history, drafts and settings. Files stay.
 	 */
 	public function delete(Wiki $wiki): void {
