@@ -15,6 +15,8 @@ import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { propertiesOpen } from '../composables/layoutPrefs.ts'
+import { frontmatterFolding, setFrontmatterFolded } from '../editor/frontmatterFold.ts'
 import { frontmatterSyntax } from '../editor/frontmatterSyntax.ts'
 import { linkCompletion, linkHover, type LinkSources } from '../editor/links.ts'
 import { livePreview, setLivePreview } from '../editor/livePreview.ts'
@@ -70,6 +72,7 @@ onMounted(() => {
 				highlightSelectionMatches(),
 				syntaxHighlighting(nextcloudHighlightStyle),
 				markdown({ base: markdownLanguage, extensions: [frontmatterSyntax] }),
+				frontmatterFolding((folded) => { propertiesOpen.value = !folded }),
 				livePreview({ resolve: (target) => props.links.resolve(target), fileUrl: (path) => props.fileUrl(path) }),
 				autocompletion({ override: [linkCompletion(props.links)] }),
 				linkHover(props.links),
@@ -114,6 +117,7 @@ onMounted(() => {
 		}),
 	})
 	view.dispatch({ effects: setLivePreview.of(props.mode === 'live') })
+	setFrontmatterFolded(view, !propertiesOpen.value)
 	view.focus()
 })
 
@@ -124,6 +128,13 @@ watch(() => props.mode, (mode) => {
 watch(() => props.modelValue, (value) => {
 	if (view && value !== view.state.doc.toString()) {
 		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+		setFrontmatterFolded(view, !propertiesOpen.value)
+	}
+})
+
+watch(propertiesOpen, (open) => {
+	if (view) {
+		setFrontmatterFolded(view, !open)
 	}
 })
 

@@ -28,6 +28,7 @@
 				<NcButton variant="primary" :disabled="saving" @click="saveAndPublish">
 					{{ t('nextwiki', 'Save and publish') }}
 				</NcButton>
+				<SideColumnToggle v-if="sidePanels.length" />
 			</div>
 		</div>
 
@@ -45,7 +46,7 @@
 		<NcNoteCard v-if="mergeNote" :type="mergeConflicts ? 'warning' : 'info'" :text="mergeNote" />
 		<NcNoteCard v-if="error" type="error" :text="error" />
 
-		<div class="nw-editor-body" :class="{ 'with-panels': sidePanels.length }">
+		<div class="nw-editor-body" :class="{ 'with-panels': sidePanels.length, 'side-closed': !sideColumnOpen }">
 		<div class="nw-editor-panes" :class="{ 'with-preview': editorMode === 'source', 'reading': editorMode === 'reading' }">
 			<CodeEditor
 				v-show="editorMode !== 'reading'"
@@ -69,13 +70,15 @@
 					:helpers="editorHelpers" />
 			</div>
 		</div>
-		<aside v-if="sidePanels.length" class="nw-editor-aside">
+		<aside v-if="sidePanels.length" class="nw-editor-aside" :inert="!sideColumnOpen">
+			<div class="nw-aside-inner">
 			<PluginPanel
 				v-for="panel in sidePanels"
 				:key="panel.id"
 				:panel="panel"
 				:page="editingPage"
 				:helpers="editorHelpers" />
+			</div>
 		</aside>
 		</div>
 
@@ -105,7 +108,9 @@ import { baseRows, dataRecords, pluginPages, resolver, state, updatePage } from 
 import { relative } from '../time.ts'
 import CodeEditor from './CodeEditor.vue'
 import MarkdownView from './MarkdownView.vue'
+import { sideColumnOpen } from '../composables/layoutPrefs.ts'
 import PluginPanel from './PluginPanel.vue'
+import SideColumnToggle from './SideColumnToggle.vue'
 import PublishDialog from './PublishDialog.vue'
 
 const props = defineProps<{ wikiId: number, detail: PageDetail }>()
