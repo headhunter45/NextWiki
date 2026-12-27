@@ -17,6 +17,7 @@ import { EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@co
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { linkCompletion, linkHover, type LinkSources } from '../editor/links.ts'
 import { livePreview, setLivePreview } from '../editor/livePreview.ts'
+import { nextcloudEditorTheme } from '../editor/theme.ts'
 
 const props = defineProps<{
 	modelValue: string
@@ -62,6 +63,7 @@ onMounted(() => {
 				gutter.of(props.mode === 'source' ? lineNumbers() : []),
 				history(),
 				drawSelection(),
+				nextcloudEditorTheme,
 				bracketMatching(),
 				closeBrackets(),
 				highlightSelectionMatches(),
