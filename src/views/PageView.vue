@@ -242,7 +242,13 @@ async function reload() {
 		await openWiki(props.wikiId)
 		detail.value = await api.getPage(props.wikiId, props.path)
 		updatePage(detail.value.page)
-		version.value = detail.value.published || !canEdit.value ? 'published' : 'working'
+		if (showWorkingAfterWrite) {
+			// A plugin just changed the working copy: show that version.
+			showWorkingAfterWrite = false
+			version.value = 'working'
+		} else {
+			version.value = detail.value.published || !canEdit.value ? 'published' : 'working'
+		}
 	} catch (e) {
 		detail.value = null
 		if (e instanceof ApiError && e.status === 404) {
@@ -279,12 +285,16 @@ const displayTitle = computed(() => {
 
 const canPublish = computed(() => canEdit.value && !!detail.value && (detail.value.page.pendingChange !== null || detail.value.deleted))
 
-/** What plugins know about the page on screen. Only editors on the working copy may write. */
+let showWorkingAfterWrite = false
+
+/** What plugins know about the page on screen. */
 const pluginPage = computed(() => ({
 	wikiId: props.wikiId,
 	path: props.path,
 	mode: version.value === 'published' ? 'published' as const : 'working' as const,
-	canWrite: canEdit.value && version.value === 'working',
+	// Editors write to the working copy. On the published view that is only
+	// safe while both versions are the same, which is the usual case.
+	canWrite: canEdit.value && (version.value === 'working' || !detail.value?.page.unpublishedChanges),
 }))
 
 const helpers = computed(() => makeHelpers(props.wikiId, pluginPage.value.canWrite, {
@@ -297,6 +307,7 @@ const helpers = computed(() => makeHelpers(props.wikiId, pluginPage.value.canWri
 	},
 	onWritten: () => {
 		forgetData()
+		showWorkingAfterWrite = true
 		reload()
 	},
 	renderContext: () => renderContext.value,
