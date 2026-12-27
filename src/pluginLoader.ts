@@ -15,6 +15,28 @@ interface InstalledPlugin {
 	style: string | null
 }
 
+export type PluginLoadState = 'loaded' | 'failed' | 'slow'
+
+export interface PluginLoadReport {
+	id: string
+	name: string
+	version: string
+	state: PluginLoadState
+	/** Whether the script called window.NextWiki.register. */
+	registered: boolean
+}
+
+const report: PluginLoadReport[] = []
+
+/** What happened to each installed plugin, for the wiki settings. */
+export function pluginLoadReport(): PluginLoadReport[] {
+	return report.map((entry) => ({ ...entry, registered: entry.registered || registeredIds().has(entry.id) }))
+}
+
+function registeredIds(): Set<string> {
+	return new Set((window.NextWiki?.registeredPlugins?.() ?? []))
+}
+
 /**
  * Loads the plugins the admin installed with occ. Each script is checked
  * against the hash recorded at install time (subresource integrity), so the
@@ -38,6 +60,8 @@ export async function loadPlugins(timeoutMs = 4000): Promise<void> {
 			link.dataset.nextwikiPlugin = plugin.id
 			document.head.appendChild(link)
 		}
+		const entry: PluginLoadReport = { id: plugin.id, name: plugin.name, version: plugin.version, state: 'slow', registered: false }
+		report.push(entry)
 		return new Promise<void>((resolve) => {
 			const script = document.createElement('script')
 			script.src = plugin.script
@@ -45,9 +69,15 @@ export async function loadPlugins(timeoutMs = 4000): Promise<void> {
 			script.crossOrigin = 'use-credentials'
 			script.async = false
 			script.dataset.nextwikiPlugin = plugin.id
-			script.onload = () => resolve()
+			script.onload = () => {
+				entry.state = 'loaded'
+				resolve()
+			}
 			script.onerror = () => {
-				console.warn(`NextWiki: plugin ${plugin.id} failed to load`)
+				// The browser refused or couldn't fetch the script: a network error, a
+				// changed file (integrity check) or the page's content security policy.
+				entry.state = 'failed'
+				console.warn(`NextWiki: plugin ${plugin.id} failed to load. The browser console says why.`)
 				resolve()
 			}
 			document.head.appendChild(script)

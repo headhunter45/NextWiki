@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\NextWiki\Controller;
 
 use OCA\NextWiki\AppInfo\Application;
+use OCA\NextWiki\Service\PluginStore;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -23,7 +24,10 @@ use OCP\Util;
  * Serves the single-page app. Every client-side route maps to this page.
  */
 class PageController extends Controller {
-	public function __construct(IRequest $request) {
+	public function __construct(
+		IRequest $request,
+		private PluginStore $plugins,
+	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
@@ -55,6 +59,12 @@ class PageController extends Controller {
 		$csp = new ContentSecurityPolicy();
 		// Notes often embed images from the web.
 		$csp->addAllowedImageDomain('*');
+		// Admin-installed plugins may evaluate expressions the way they do in
+		// Obsidian (Plan B Extensions does for :if conditions), which needs eval.
+		// Only allowed on the wiki page, and only when a plugin is installed.
+		if ($this->plugins->list() !== []) {
+			$csp->allowEvalScript(true);
+		}
 		$response->setContentSecurityPolicy($csp);
 		return $response;
 	}

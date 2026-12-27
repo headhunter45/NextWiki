@@ -28,6 +28,7 @@
 
 import * as cmState from '@codemirror/state'
 import * as cmView from '@codemirror/view'
+import { ref } from 'vue'
 import { api } from './api.ts'
 import { editorLivePreviewField } from './editor/livePreview.ts'
 import { type RenderContext, type SectionPlugin, renderMarkdown } from './render/index.ts'
@@ -122,9 +123,12 @@ export interface PluginDefinition {
 
 const plugins = new Map<string, PluginDefinition>()
 const listeners = new Set<() => void>()
+/** Bumped on every registration, so views that render with plugins render again when a plugin arrives late. */
+const registrations = ref(0)
 
 export function register(plugin: PluginDefinition): void {
 	plugins.set(plugin.id, plugin)
+	registrations.value++
 	for (const listener of listeners) {
 		listener()
 	}
@@ -140,6 +144,7 @@ export function allPlugins(): PluginDefinition[] {
 }
 
 export function sectionRenderers(mode: ViewMode): SectionRenderer[] {
+	void registrations.value
 	return allPlugins().flatMap((p) => p.sections ?? []).filter((s) => mode !== 'export' || s.exportSafe)
 }
 
@@ -219,6 +224,8 @@ declare global {
 			register: typeof register
 			/** The page on screen, with helpers bound to it, or null outside a page. */
 			currentPage: typeof currentPage
+			/** IDs of the plugins that registered. */
+			registeredPlugins: () => string[]
 			/** Shared CodeMirror modules, so plugin extensions use the editor's instances. */
 			codemirror: { state: typeof cmState, view: typeof cmView, editorLivePreviewField: typeof editorLivePreviewField }
 		}
@@ -234,6 +241,7 @@ export function exposePluginApi(): void {
 		version: 2,
 		register,
 		currentPage,
+		registeredPlugins: () => [...plugins.keys()],
 		codemirror: { state: cmState, view: cmView, editorLivePreviewField },
 	}
 	window.dispatchEvent(new CustomEvent('nextwiki:ready'))
