@@ -31,10 +31,10 @@
 			</ul>
 			<div v-if="selected" class="nw-history-detail">
 				<div class="nw-history-actions">
-					<NcButton v-if="selected.id !== detail.page.headRevId && !detail.deleted" :disabled="busy" @click="restore">
+					<NcButton v-if="canEdit && selected.id !== detail.page.headRevId && !detail.deleted" :disabled="busy" @click="restore">
 						{{ t('nextwiki', 'Restore this version') }}
 					</NcButton>
-					<NcButton v-if="selected.id !== detail.page.publishedRevId" variant="primary" :disabled="busy" @click="publishOpen = true">
+					<NcButton v-if="canEdit && selected.id !== detail.page.publishedRevId" variant="primary" :disabled="busy" @click="publishOpen = true">
 						{{ t('nextwiki', 'Publish this version') }}
 					</NcButton>
 					<label class="nw-history-toggle">
@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { canEdit } from '../store.ts'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -85,7 +86,8 @@ const contentCache = new Map<number, string>()
 function sourceLabel(source: Revision['source']): string {
 	return {
 		web: t('nextwiki', 'wiki editor'),
-		sync: t('nextwiki', 'Files or sync'),
+		sync: t('nextwiki', 'outside edit (Files, sync or Obsidian)'),
+		plugin: t('nextwiki', 'plugin'),
 		import: t('nextwiki', 'first import'),
 		restore: t('nextwiki', 'restored'),
 	}[source] ?? source

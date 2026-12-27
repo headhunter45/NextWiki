@@ -24,16 +24,24 @@
 						<BookOpenVariantIcon :size="20" />
 					</template>
 					<template v-if="currentWikiId === wiki.id && state.current" #default>
-						<PageTree :wiki-id="wiki.id" :pages="state.current.pages" :home-page="state.current.wiki.homePage" />
+						<NcAppNavigationItem
+							v-if="canEdit"
+							:name="pendingLabel"
+							:to="{ name: 'changes', params: { wikiId: wiki.id } }">
+							<template #icon>
+								<PublishIcon :size="20" />
+							</template>
+						</NcAppNavigationItem>
+						<PageTree :wiki-id="wiki.id" :pages="visiblePages()" :home-page="state.current.wiki.homePage" :folder-notes="state.current.wiki.settings?.folderNotes ?? 'beside'" />
 					</template>
 					<template v-if="currentWikiId === wiki.id" #actions>
-						<NcActionButton @click="newPageOpen = true">
+						<NcActionButton v-if="canEdit" @click="newPageOpen = true">
 							<template #icon>
 								<FilePlusIcon :size="20" />
 							</template>
 							{{ t('nextwiki', 'New page') }}
 						</NcActionButton>
-						<NcActionButton @click="settingsOpen = true">
+						<NcActionButton v-if="canEdit" @click="settingsOpen = true">
 							<template #icon>
 								<CogIcon :size="20" />
 							</template>
@@ -65,14 +73,20 @@ import BookMultipleIcon from 'vue-material-design-icons/BookMultiple.vue'
 import BookOpenVariantIcon from 'vue-material-design-icons/BookOpenVariant.vue'
 import CogIcon from 'vue-material-design-icons/Cog.vue'
 import FilePlusIcon from 'vue-material-design-icons/FilePlus.vue'
+import PublishIcon from 'vue-material-design-icons/Publish.vue'
 import NewPageDialog from './components/NewPageDialog.vue'
 import PageTree from './components/PageTree.vue'
 import WikiSettings from './components/WikiSettings.vue'
-import { loadWikis, openWiki, state } from './store.ts'
+import { canEdit, loadWikis, openWiki, state, visiblePages } from './store.ts'
 
 const route = useRoute()
 const newPageOpen = ref(false)
 const settingsOpen = ref(false)
+
+const pendingLabel = computed(() => {
+	const count = (state.current?.pages ?? []).filter((p) => p.pendingChange !== null).length
+	return count ? t('nextwiki', 'Changes to publish ({count})', { count }) : t('nextwiki', 'Changes to publish')
+})
 
 const currentWikiId = computed(() => (route.params.wikiId ? Number(route.params.wikiId) : null))
 

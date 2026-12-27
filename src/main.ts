@@ -7,6 +7,8 @@ import { generateUrl } from '@nextcloud/router'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
+import { exposePluginApi } from './plugins.ts'
+import ChangesView from './views/ChangesView.vue'
 import HomeView from './views/HomeView.vue'
 import PageView from './views/PageView.vue'
 import WikiView from './views/WikiView.vue'
@@ -18,6 +20,7 @@ const router = createRouter({
 	routes: [
 		{ path: '/', name: 'home', component: HomeView },
 		{ path: '/w/:wikiId(\\d+)', name: 'wiki', component: WikiView, props: (route) => ({ wikiId: Number(route.params.wikiId) }) },
+		{ path: '/changes/:wikiId(\\d+)', name: 'changes', component: ChangesView, props: (route) => ({ wikiId: Number(route.params.wikiId) }) },
 		{
 			path: '/w/:wikiId(\\d+)/:path(.*)',
 			name: 'page',
@@ -33,4 +36,5 @@ const router = createRouter({
 	},
 })
 
+exposePluginApi()
 createApp(App).use(router).mount('#nextwiki')

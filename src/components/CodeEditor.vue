@@ -3,23 +3,29 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div ref="host" class="nw-code-editor" />
+	<div ref="host" class="nw-code-editor" :class="{ 'is-live': mode === 'live' }" />
 </template>
 
 <script setup lang="ts">
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
-import { EditorState } from '@codemirror/state'
+import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { linkCompletion, linkHover, type LinkSources } from '../editor/links.ts'
+import { livePreview, setLivePreview } from '../editor/livePreview.ts'
 
 const props = defineProps<{
 	modelValue: string
-	/** Page names offered after typing `[[`. */
-	linkTargets: () => Array<{ label: string, detail?: string }>
+	/** live: markup hidden away from the cursor; source: plain markdown with line numbers. */
+	mode: 'live' | 'source'
+	links: LinkSources
+	fileUrl: (path: string) => string | null
+	/** Extra CodeMirror extensions, for example from plugins. */
+	extensions?: Extension[]
 	/** Called for pasted or dropped files; returns the text to insert. */
 	onFile?: (file: File) => Promise<string | null>
 	placeholderText?: string
@@ -31,24 +37,8 @@ const emit = defineEmits<{
 }>()
 
 const host = ref<HTMLElement | null>(null)
+const gutter = new Compartment()
 let view: EditorView | null = null
-
-function wikilinkCompletion(context: CompletionContext): CompletionResult | null {
-	const before = context.matchBefore(/!?\[\[[^\]\n]*/)
-	if (!before) {
-		return null
-	}
-	const start = before.from + before.text.indexOf('[[') + 2
-	return {
-		from: start,
-		options: props.linkTargets().map((target) => ({
-			label: target.label,
-			detail: target.detail,
-			apply: `${target.label}]]`,
-		})),
-		validFor: /^[^\]\n]*$/,
-	}
-}
 
 async function insertFiles(files: FileList | File[]) {
 	if (!props.onFile || !view) {
@@ -69,7 +59,7 @@ onMounted(() => {
 		state: EditorState.create({
 			doc: props.modelValue,
 			extensions: [
-				lineNumbers(),
+				gutter.of(props.mode === 'source' ? lineNumbers() : []),
 				history(),
 				drawSelection(),
 				bracketMatching(),
@@ -77,7 +67,9 @@ onMounted(() => {
 				highlightSelectionMatches(),
 				syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
 				markdown({ base: markdownLanguage }),
-				autocompletion({ override: [wikilinkCompletion] }),
+				livePreview({ resolve: (target) => props.links.resolve(target), fileUrl: (path) => props.fileUrl(path) }),
+				autocompletion({ override: [linkCompletion(props.links)] }),
+				linkHover(props.links),
 				EditorView.lineWrapping,
 				placeholder(props.placeholderText ?? ''),
 				keymap.of([
@@ -114,10 +106,16 @@ onMounted(() => {
 						return false
 					},
 				}),
+				...(props.extensions ?? []),
 			],
 		}),
 	})
+	view.dispatch({ effects: setLivePreview.of(props.mode === 'live') })
 	view.focus()
+})
+
+watch(() => props.mode, (mode) => {
+	view?.dispatch({ effects: [setLivePreview.of(mode === 'live'), gutter.reconfigure(mode === 'source' ? lineNumbers() : [])] })
 })
 
 watch(() => props.modelValue, (value) => {

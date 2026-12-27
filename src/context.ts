@@ -4,6 +4,7 @@
  */
 
 import { api, pageUrl } from './api.ts'
+import { sectionClaims } from './plugins.ts'
 import { defaultDirectives, type RenderContext } from './render/index.ts'
 import { state } from './store.ts'
 
@@ -17,7 +18,8 @@ export function appContext(wikiId: number, path: string, version: 'working' | 'p
 		path,
 		files: state.current?.files ?? [],
 		pageHref: (target, fragment) => pageUrl(wikiId, target, fragment),
-		fileUrl: (target) => api.fileUrl(wikiId, target),
+		// Published pages show attachments as they were when published.
+		fileUrl: (target) => (version === 'published' ? api.publishedFileUrl(wikiId, path, target) : api.fileUrl(wikiId, target)),
 		loadNote: async (target) => {
 			try {
 				return await api.content(wikiId, target, version)
@@ -35,5 +37,6 @@ export function appContext(wikiId: number, path: string, version: 'working' | 'p
 		},
 		createHref: (target) => `${pageUrl(wikiId, /\.md$/i.test(target) ? target : `${target}.md`)}?create=1`,
 		directives: defaultDirectives(),
+		sectionPlugins: sectionClaims(version),
 	}
 }

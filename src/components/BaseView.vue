@@ -20,30 +20,67 @@
 					{{ t('nextwiki', '{type} views are shown as a table here; open the base in Obsidian for the full view.', { type: result.viewType }) }}
 				</span>
 			</div>
-			<div class="nw-base-scroll">
+
+			<!-- Cards use Obsidian's class names, so plugins written for Obsidian's cards view find the same markup. -->
+			<div v-if="result.viewType === 'cards'" class="bases-cards-container nw-base-cards">
+				<template v-for="(group, gi) in result.groups" :key="gi">
+					<div v-if="group.key" class="bases-cards-group-heading">
+						{{ group.key.text || t('nextwiki', '(empty)') }}
+					</div>
+					<div v-for="row in group.rows" :key="row.path" class="bases-cards-item" :data-path="row.path">
+						<div v-if="imageUrl(row)" class="bases-cards-cover">
+							<img :src="imageUrl(row)!" alt="" loading="lazy">
+						</div>
+						<div class="bases-cards-content">
+							<template v-for="(column, ci) in result.columns" :key="column.id">
+								<div v-if="ci === 0" class="bases-cards-title">
+									<a v-if="rowLink(row)" :href="rowLink(row)!">{{ row.cells[column.id]?.text || rowName(row.path) }}</a>
+									<span v-else>{{ row.cells[column.id]?.text }}</span>
+								</div>
+								<div v-else-if="!isImageColumn(column.id)" class="bases-cards-property" :data-property="column.id">
+									<div class="bases-cards-label">
+										{{ column.label }}
+									</div>
+									<div class="bases-cards-line">
+										<BaseCell :cell="row.cells[column.id]" :link="hrefFor" />
+									</div>
+								</div>
+							</template>
+							<div v-if="actionsFor(row).length" class="nw-card-actions">
+								<button v-for="action in actionsFor(row)" :key="action.id" type="button" @click="run(action, row)">
+									{{ action.label }}
+								</button>
+							</div>
+						</div>
+					</div>
+				</template>
+			</div>
+
+			<div v-else class="nw-base-scroll">
 				<table>
 					<thead>
 						<tr>
 							<th v-for="column in result.columns" :key="column.id">
 								{{ column.label }}
 							</th>
+							<th v-if="hasActions" />
 						</tr>
 					</thead>
 					<tbody v-for="(group, gi) in result.groups" :key="gi">
 						<tr v-if="group.key" class="nw-base-group">
-							<th :colspan="result.columns.length">
+							<th :colspan="result.columns.length + (hasActions ? 1 : 0)">
 								{{ group.key.text || t('nextwiki', '(empty)') }}
 							</th>
 						</tr>
 						<tr v-for="row in group.rows" :key="row.path">
 							<td v-for="(column, ci) in result.columns" :key="column.id">
-								<span v-if="row.cells[column.id]?.error" class="nw-base-cell-error" :title="row.cells[column.id].error">!</span>
-								<a v-else-if="ci === 0 && column.id === 'file.name' || column.id === 'file.basename'" :href="link(row.path)">{{ row.cells[column.id].text }}</a>
-								<a v-else-if="row.cells[column.id]?.link" :href="link(row.cells[column.id].link!)">{{ row.cells[column.id].text }}</a>
-								<input v-else-if="typeof row.cells[column.id]?.value === 'boolean'" type="checkbox" :checked="row.cells[column.id].value as boolean" disabled>
-								<template v-else>
-									{{ row.cells[column.id]?.text }}
-								</template>
+								<a v-if="(ci === 0 && column.id === 'file.name' || column.id === 'file.basename') && rowLink(row)" :href="rowLink(row)!">{{ row.cells[column.id].text }}</a>
+								<BaseCell v-else :cell="row.cells[column.id]" :link="hrefFor" />
+							</td>
+							<td v-if="hasActions" class="nw-row-actions">
+								<button v-for="action in actionsFor(row)" :key="action.id" type="button" @click="run(action, row)">
+									{{ action.label }}
+								</button>
 							</td>
 						</tr>
 					</tbody>
@@ -71,9 +108,13 @@
 </template>
 
 <script setup lang="ts">
+import { showError } from '@nextcloud/dialogs'
 import { n, t } from '@nextcloud/l10n'
-import { computed, onMounted, ref } from 'vue'
-import { type BaseRow, type BaseSpec, evaluateBase, parseBase } from '../render/bases/engine.ts'
+import { computed, onMounted, ref, shallowRef } from 'vue'
+import { type BaseRow, type BaseSpec, type ResultRow, evaluateBase, parseBase } from '../render/bases/engine.ts'
+import { type DataRecord, parseSource, recordColumns, recordsToRows } from '../render/bases/data.ts'
+import { type CardAction, type CardRow, type PluginHelpers, cardActions } from '../plugins.ts'
+import BaseCell from './BaseCell.vue'
 
 const props = defineProps<{
 	/** Inline base YAML (```base blocks). */
@@ -84,10 +125,16 @@ const props = defineProps<{
 	thisPath?: string
 	rows: () => BaseRow[]
 	loadBase?: (path: string) => Promise<string>
+	loadData?: (path: string, pointer: string) => Promise<DataRecord[]>
 	link: (path: string) => string
+	/** URL of an attachment, for card images. */
+	fileUrl?: (path: string) => string | null
+	helpers?: PluginHelpers
 }>()
 
 const spec = ref<BaseSpec | null>(null)
+const dataRows = shallowRef<BaseRow[] | null>(null)
+const dataColumns = ref<string[]>([])
 const error = ref<string | null>(null)
 const selectedView = ref<string | undefined>(props.view || undefined)
 
@@ -100,7 +147,17 @@ onMounted(async () => {
 			}
 			source = await props.loadBase(props.path)
 		}
-		spec.value = parseBase(source ?? '')
+		const parsed = parseBase(source ?? '')
+		const data = parseSource(parsed.source)
+		if (data) {
+			if (!props.loadData) {
+				throw new Error(t('nextwiki', 'Data files cannot be shown here.'))
+			}
+			const records = await props.loadData(data.file, data.pointer)
+			dataRows.value = recordsToRows(data.file, records)
+			dataColumns.value = recordColumns(records)
+		}
+		spec.value = parsed
 	} catch (e) {
 		error.value = t('nextwiki', 'Could not read the base: {error}', { error: e instanceof Error ? e.message : String(e) })
 	}
@@ -110,6 +167,76 @@ const result = computed(() => {
 	if (!spec.value) {
 		return null
 	}
-	return evaluateBase(spec.value, props.rows(), { view: selectedView.value, thisPath: props.thisPath })
+	return evaluateBase(spec.value, dataRows.value ?? props.rows(), {
+		view: selectedView.value,
+		thisPath: props.thisPath,
+		defaultOrder: dataRows.value ? dataColumns.value : undefined,
+	})
 })
+
+const SAFE_URL = /^(https?|mailto|obsidian):/i
+
+/** Notes link into the wiki; URLs (including obsidian:// actions) stay as they are. */
+function hrefFor(target: string): string {
+	if (/^[a-z][\w+.-]*:/i.test(target)) {
+		return SAFE_URL.test(target) ? target : '#'
+	}
+	return props.link(target)
+}
+
+function rowLink(row: ResultRow): string | null {
+	return /#\d+$/.test(row.path) && !/\.md#/i.test(row.path) ? null : props.link(row.path)
+}
+
+function rowName(path: string): string {
+	return path.replace(/^.*\//, '').replace(/\.md$/i, '')
+}
+
+function isImageColumn(id: string): boolean {
+	const image = result.value?.view.image
+	return !!image && (id === image || id === `note.${image}`)
+}
+
+function imageUrl(row: ResultRow): string | null {
+	const image = result.value?.view.image
+	if (!image || !props.fileUrl) {
+		return null
+	}
+	const raw = row.cells[image]?.value ?? row.cells[`note.${image}`]?.value ?? (props.rows().find((r) => r.path === row.path)?.properties[image.replace(/^note\./, '')])
+	const text = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' && 'path' in raw ? String((raw as { path: string }).path) : '')
+	const target = text.replace(/^!?\[\[|\]\]$/g, '').split('|')[0]
+	if (!target) {
+		return null
+	}
+	if (/^https?:\/\//i.test(target)) {
+		return target
+	}
+	return props.fileUrl(target)
+}
+
+function cardRow(row: ResultRow): CardRow {
+	const values: Record<string, unknown> = {}
+	for (const [id, cell] of Object.entries(row.cells)) {
+		values[id] = cell.value
+	}
+	const source = (dataRows.value ?? props.rows()).find((r) => r.path === row.path)
+	return { path: row.path, values: { ...(source?.properties ?? {}), ...values } }
+}
+
+function actionsFor(row: ResultRow): CardAction[] {
+	return props.helpers ? cardActions(cardRow(row)) : []
+}
+
+const hasActions = computed(() => !!props.helpers && (result.value?.groups ?? []).some((g) => g.rows.some((r) => actionsFor(r).length > 0)))
+
+async function run(action: CardAction, row: ResultRow) {
+	if (!props.helpers) {
+		return
+	}
+	try {
+		await action.run(cardRow(row), props.helpers)
+	} catch (e) {
+		showError(e instanceof Error ? e.message : String(e))
+	}
+}
 </script>

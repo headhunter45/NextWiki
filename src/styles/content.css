@@ -76,3 +76,56 @@
 .nw-base-view tfoot td { font-weight: bold; }
 .nw-base-cell-error, .nw-base-error { color: var(--color-error-text, var(--color-error)); }
 .nw-base-errors { font-size: 0.9em; color: var(--color-text-maxcontrast); margin-top: 6px; }
+
+/* Bases cards (Obsidian's class names) */
+.nw-base-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 12px;
+}
+.nw-base-cards .bases-cards-group-heading {
+	grid-column: 1 / -1;
+	font-weight: 600;
+	margin-top: 8px;
+}
+.nw-base-cards .bases-cards-item {
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 10px);
+	overflow: hidden;
+	background: var(--color-main-background);
+	display: flex;
+	flex-direction: column;
+}
+.nw-base-cards .bases-cards-cover img {
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	object-fit: cover;
+	display: block;
+}
+.nw-base-cards .bases-cards-content {
+	padding: 8px 12px 12px;
+}
+.nw-base-cards .bases-cards-title {
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+.nw-base-cards .bases-cards-property {
+	margin-top: 4px;
+}
+.nw-base-cards .bases-cards-label {
+	font-size: 12px;
+	color: var(--color-text-maxcontrast);
+}
+.nw-card-actions,
+.nw-row-actions {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin-top: 8px;
+}
+.nw-card-actions button,
+.nw-row-actions button {
+	min-height: 28px;
+	padding: 2px 10px;
+	margin: 0;
+}

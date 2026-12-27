@@ -8,9 +8,17 @@
 			<h2>{{ t('nextwiki', 'Editing {title}', { title: detail.page.title }) }}</h2>
 			<span class="nw-muted nw-editor-state">{{ stateText }}</span>
 			<div class="nw-editor-buttons">
-				<NcButton :pressed="showPreview" @click="showPreview = !showPreview">
-					{{ showPreview ? t('nextwiki', 'Hide preview') : t('nextwiki', 'Show preview') }}
-				</NcButton>
+				<div class="nw-mode-switch" role="radiogroup" :aria-label="t('nextwiki', 'Editor mode')">
+					<button v-for="m in modes"
+						:key="m.id"
+						role="radio"
+						:aria-checked="editorMode === m.id"
+						:class="{ active: editorMode === m.id }"
+						:title="m.title"
+						@click="editorMode = m.id">
+						{{ m.label }}
+					</button>
+				</div>
 				<NcButton :disabled="saving" @click="close">
 					{{ t('nextwiki', 'Close') }}
 				</NcButton>
@@ -37,16 +45,27 @@
 		<NcNoteCard v-if="mergeNote" :type="mergeConflicts ? 'warning' : 'info'" :text="mergeNote" />
 		<NcNoteCard v-if="error" type="error" :text="error" />
 
-		<div class="nw-editor-panes" :class="{ 'with-preview': showPreview }">
+		<div class="nw-editor-panes" :class="{ 'with-preview': editorMode === 'source', 'reading': editorMode === 'reading' }">
 			<CodeEditor
+				v-show="editorMode !== 'reading'"
 				v-model="content"
 				class="nw-editor-source"
-				:link-targets="linkTargets"
+				:mode="editorMode === 'source' ? 'source' : 'live'"
+				:links="linkSources"
+				:file-url="(path: string) => api.fileUrl(wikiId, path)"
+				:extensions="pluginExtensions"
 				:on-file="uploadFile"
 				:placeholder-text="t('nextwiki', 'Write markdown here. Type [[ to link to another page.')"
 				@save="save()" />
-			<div v-if="showPreview" class="nw-editor-preview">
-				<MarkdownView :markdown="debouncedContent" :context="previewContext" :base-rows="baseRows" :load-base="loadBase" />
+			<div v-if="editorMode !== 'live'" class="nw-editor-preview">
+				<MarkdownView
+					:markdown="debouncedContent"
+					:context="previewContext"
+					:base-rows="baseRows"
+					:load-base="loadBase"
+					:load-data="dataRecords"
+					:page="{ wikiId, path: detail.page.path, mode: 'working', canWrite: false }"
+					:helpers="previewHelpers" />
 			</div>
 		</div>
 
@@ -68,7 +87,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, api, type Conflict, type PageDetail } from '../api.ts'
 import { appContext } from '../context.ts'
 import { threeWayMerge } from '../merge.ts'
-import { baseRows, state, updatePage } from '../store.ts'
+import type { LinkSources } from '../editor/links.ts'
+import { editorExtensions, makeHelpers } from '../plugins.ts'
+import { baseRows, dataRecords, pluginPages, resolver, state, updatePage } from '../store.ts'
 import { relative } from '../time.ts'
 import CodeEditor from './CodeEditor.vue'
 import MarkdownView from './MarkdownView.vue'
@@ -88,7 +109,17 @@ const error = ref<string | null>(null)
 const mergeNote = ref<string | null>(null)
 const mergeConflicts = ref(0)
 const publishOpen = ref(false)
-const showPreview = ref(window.innerWidth > 900)
+const editorMode = ref<'live' | 'source' | 'reading'>((localStorage.getItem('nextwiki.editorMode') as 'live' | 'source' | null) ?? 'live')
+watch(editorMode, (m) => {
+	if (m !== 'reading') {
+		localStorage.setItem('nextwiki.editorMode', m)
+	}
+})
+const modes = [
+	{ id: 'live' as const, label: t('nextwiki', 'Live preview'), title: t('nextwiki', 'Edit with formatting shown, like Obsidian') },
+	{ id: 'source' as const, label: t('nextwiki', 'Source'), title: t('nextwiki', 'Plain markdown with a preview beside it') },
+	{ id: 'reading' as const, label: t('nextwiki', 'Reading'), title: t('nextwiki', 'The page as readers will see it') },
+]
 const draftSavedAt = ref<number | null>(null)
 const resumeDraft = ref(!!props.detail.draft?.content && props.detail.draft.content !== baseContent.value)
 const resumeWhen = computed(() => (props.detail.draft ? relative(props.detail.draft.updatedAt) : ''))
@@ -108,6 +139,34 @@ const stateText = computed(() => {
 })
 
 const previewContext = computed(() => appContext(props.wikiId, props.detail.page.path, 'working'))
+
+const linkSources: LinkSources = {
+	targets: linkTargets,
+	resolve: (target) => resolver.value.resolve(target, props.detail.page.path),
+	loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
+}
+
+const pluginExtensions = editorExtensions({
+	wikiId: props.wikiId,
+	path: props.detail.page.path,
+	frontmatter: {},
+	mode: 'working',
+	canWrite: true,
+	helpers: makeHelpers(props.wikiId, true, {
+		pages: pluginPages,
+		loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
+		notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
+		refresh: () => undefined,
+	}),
+})
+
+// The preview is read-only for plugins: the text being typed isn't saved yet.
+const previewHelpers = makeHelpers(props.wikiId, false, {
+	pages: pluginPages,
+	loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
+	notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
+	refresh: () => undefined,
+})
 
 function linkTargets() {
 	const pages = state.current?.pages ?? []

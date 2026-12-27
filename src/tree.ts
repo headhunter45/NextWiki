@@ -16,11 +16,12 @@ export interface TreeNode {
 }
 
 /**
- * Builds the page tree from folders. A folder note (`Engineering/Engineering.md`
- * or `Engineering.md` beside the folder) becomes the page of its folder node,
- * like the Folder Notes plugin for Obsidian.
+ * Builds the page tree from folders. A folder note (`Engineering.md` beside
+ * the folder, or `Engineering/Engineering.md` inside it) becomes the page of
+ * its folder node, like the Folder Notes plugin for Obsidian. When a folder
+ * has both, the wiki's preferred convention wins and the other stays a page.
  */
-export function buildTree(pages: PageInfo[], homePage: string | null): TreeNode[] {
+export function buildTree(pages: PageInfo[], homePage: string | null, folderNotes: 'beside' | 'inside' = 'beside'): TreeNode[] {
 	const root: TreeNode = { key: '', label: '', depth: -1, home: false, children: [] }
 	const folders = new Map<string, TreeNode>([['', root]])
 
@@ -46,25 +47,37 @@ export function buildTree(pages: PageInfo[], homePage: string | null): TreeNode[
 		}
 	}
 
+	// Which page is each folder's note: collect candidates, then pick.
+	const candidates = new Map<string, { inside?: PageInfo, beside?: PageInfo }>()
 	for (const page of sorted) {
 		const dir = page.path.includes('/') ? page.path.slice(0, page.path.lastIndexOf('/')) : ''
 		const name = page.path.slice(page.path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
 		const dirName = dir.slice(dir.lastIndexOf('/') + 1)
-		// Folder note inside its folder.
 		if (dir !== '' && name === dirName) {
-			const node = folderNode(dir)
-			node.page = page
-			node.label = page.title
-			continue
+			candidates.set(dir, { ...candidates.get(dir), inside: page })
 		}
-		// Folder note beside its folder.
 		const siblingFolder = dir === '' ? name : `${dir}/${name}`
-		if (folderPaths.has(siblingFolder) && !folders.get(siblingFolder)?.page) {
-			const node = folderNode(siblingFolder)
+		if (folderPaths.has(siblingFolder)) {
+			candidates.set(siblingFolder, { ...candidates.get(siblingFolder), beside: page })
+		}
+	}
+	const folderNoteOf = new Map<string, string>() // page path -> folder path
+	for (const [folder, found] of candidates) {
+		const chosen = folderNotes === 'inside' ? (found.inside ?? found.beside) : (found.beside ?? found.inside)
+		if (chosen) {
+			folderNoteOf.set(chosen.path, folder)
+		}
+	}
+
+	for (const page of sorted) {
+		const folder = folderNoteOf.get(page.path)
+		if (folder !== undefined) {
+			const node = folderNode(folder)
 			node.page = page
 			node.label = page.title
 			continue
 		}
+		const dir = page.path.includes('/') ? page.path.slice(0, page.path.lastIndexOf('/')) : ''
 		const parent = folderNode(dir)
 		parent.children.push({ key: `page:${page.path}`, label: page.title, depth: parent.depth + 1, page, home: page.path === homePage, children: [] })
 	}

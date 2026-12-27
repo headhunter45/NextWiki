@@ -17,6 +17,9 @@ import { type App, createApp, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { generateUrl } from '@nextcloud/router'
 import { type Heading, type RenderContext, renderMarkdown } from '../render/index.ts'
+import type { DataRecord } from '../render/bases/data.ts'
+import { type PageInfo, type PluginHelpers, onPluginsChanged, sectionRenderers } from '../plugins.ts'
+import { runProtocolLink } from '../protocol.ts'
 import BaseView from './BaseView.vue'
 
 const props = defineProps<{
@@ -26,6 +29,12 @@ const props = defineProps<{
 	baseRows?: () => import('../render/bases/engine.ts').BaseRow[]
 	loadBase?: (path: string) => Promise<string>
 	baseLink?: (path: string) => string
+	/** Loads a CSV or JSON data file for bases with a `source:`. */
+	loadData?: (path: string, pointer: string) => Promise<DataRecord[]>
+	/** What plugins get to know about the page; plugins don't run without it. */
+	page?: Omit<PageInfo, 'frontmatter'>
+	/** Plugin helpers for this page. */
+	helpers?: PluginHelpers
 }>()
 
 const emit = defineEmits<{
@@ -38,6 +47,8 @@ const html = ref('')
 const frontmatterError = ref<string | undefined>()
 let renderId = 0
 let mounted: App[] = []
+let cleanups: Array<() => void> = []
+let lastFrontmatter: Record<string, unknown> = {}
 
 async function render() {
 	const id = ++renderId
@@ -47,6 +58,7 @@ async function render() {
 	}
 	unmountWidgets()
 	html.value = result.html
+	lastFrontmatter = result.frontmatter
 	frontmatterError.value = result.frontmatterError
 	emit('rendered', { frontmatter: result.frontmatter, headings: result.headings })
 	await nextTick()
@@ -58,6 +70,14 @@ function unmountWidgets() {
 		app.unmount()
 	}
 	mounted = []
+	for (const cleanup of cleanups) {
+		try {
+			cleanup()
+		} catch {
+			// A plugin's cleanup failing shouldn't stop the others.
+		}
+	}
+	cleanups = []
 }
 
 function mountWidgets() {
@@ -74,10 +94,41 @@ function mountWidgets() {
 				thisPath: props.context.path,
 				rows: props.baseRows,
 				loadBase: props.loadBase,
+				loadData: props.loadData,
+				fileUrl: (path: string) => props.context.fileUrl(path),
 				link: props.baseLink ?? ((path: string) => props.context.pageHref(path)),
+				helpers: props.helpers,
 			})
 			app.mount(node)
 			mounted.push(app)
+		}
+	}
+	if (props.page && props.helpers) {
+		const renderers = sectionRenderers(props.page.mode)
+		for (const node of el.querySelectorAll<HTMLElement>('.nw-plugin-section')) {
+			const renderer = renderers.find((r) => r.id === node.dataset.plugin)
+			const source = decodeURIComponent(node.dataset.source ?? '')
+			if (!renderer) {
+				const pre = document.createElement('pre')
+				pre.textContent = source
+				node.replaceChildren(pre)
+				continue
+			}
+			try {
+				const cleanup = renderer.mount(node, {
+					...props.page,
+					frontmatter: lastFrontmatter,
+					source,
+					lineStart: Number(node.dataset.lineStart ?? 0),
+					lineEnd: Number(node.dataset.lineEnd ?? 0),
+					helpers: props.helpers,
+				})
+				if (typeof cleanup === 'function') {
+					cleanups.push(cleanup)
+				}
+			} catch (e) {
+				node.textContent = t('nextwiki', 'The {plugin} plugin could not show this part: {error}', { plugin: renderer.id, error: e instanceof Error ? e.message : String(e) })
+			}
 		}
 	}
 	const diagrams = el.querySelectorAll<HTMLElement>('pre.mermaid')
@@ -99,6 +150,11 @@ function onClick(event: MouseEvent) {
 		return
 	}
 	const href = anchor.getAttribute('href')
+	if (href && href.toLowerCase().startsWith('obsidian://')) {
+		event.preventDefault()
+		runProtocolLink(href, props.helpers)
+		return
+	}
 	const appBase = generateUrl('/apps/nextwiki/')
 	if (href && href.startsWith(appBase) && !href.includes('/api/')) {
 		event.preventDefault()
@@ -107,5 +163,9 @@ function onClick(event: MouseEvent) {
 }
 
 watch(() => [props.markdown, props.context.path, props.context.files], render, { immediate: true })
-onBeforeUnmount(unmountWidgets)
+const stopListening = onPluginsChanged(() => render())
+onBeforeUnmount(() => {
+	stopListening()
+	unmountWidgets()
+})
 </script>

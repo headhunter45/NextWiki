@@ -16,7 +16,8 @@ const props = defineProps<{
 	wikiId: number
 	pages: PageInfo[]
 	homePage: string | null
+	folderNotes?: 'beside' | 'inside'
 }>()
 
-const tree = computed(() => buildTree(props.pages, props.homePage))
+const tree = computed(() => buildTree(props.pages, props.homePage, props.folderNotes ?? 'beside'))
 </script>
