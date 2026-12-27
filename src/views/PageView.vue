@@ -90,6 +90,7 @@
 								{{ t('nextwiki', 'Show in Files') }}
 							</NcActionLink>
 						</NcActions>
+						<SideColumnToggle />
 					</div>
 				</header>
 
@@ -105,7 +106,7 @@
 					</button>
 				</div>
 
-				<div class="nw-page-body">
+				<div class="nw-page-body" :class="{ 'side-closed': !sideColumnOpen }">
 					<article class="nw-page-content">
 						<PluginPanel
 							v-for="header in headers"
@@ -127,7 +128,8 @@
 							:helpers="helpers"
 							@rendered="onRendered" />
 					</article>
-					<aside class="nw-page-aside">
+					<aside class="nw-page-aside" :inert="!sideColumnOpen">
+						<div class="nw-aside-inner">
 						<PluginPanel
 							v-for="panel in sidePanels"
 							:key="panel.id + version"
@@ -152,6 +154,7 @@
 									</RouterLink>
 								</li>
 							</ul>
+						</div>
 						</div>
 					</aside>
 				</div>
@@ -195,6 +198,8 @@ import PropertiesPanel from '../components/PropertiesPanel.vue'
 import PluginPanel from '../components/PluginPanel.vue'
 import PublishDialog from '../components/PublishDialog.vue'
 import { makeHelpers, onPluginsChanged, pageHeaders, panels, setCurrentPage } from '../plugins.ts'
+import SideColumnToggle from '../components/SideColumnToggle.vue'
+import { sideColumnOpen } from '../composables/layoutPrefs.ts'
 import { appContext } from '../context.ts'
 import type { Heading } from '../render/index.ts'
 import { backlinks, baseRows, canEdit, dataRecords, forgetData, openWiki, pluginPages, refreshPages, state, updatePage } from '../store.ts'
