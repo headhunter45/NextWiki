@@ -165,10 +165,12 @@ export function buildDecorations(view: EditorView, options: LivePreviewOptions):
 						ranges.push(hidden.range(node.from, name === 'QuoteMark' ? Math.min(node.to + 1, state.doc.lineAt(node.from).to) : node.to))
 					}
 				} else if (name === 'Link') {
-					// [text](url): hide everything but the text.
-					const text = node.node.getChild('LinkMark')
+					// [text](url) or [text][ref]: hide everything but the text. A bare
+					// [text] is left alone: on its own it isn't a link, and plugins use
+					// brackets for their own syntax, such as :color[text]{...}.
 					const marks = node.node.getChildren('LinkMark')
-					if (text && marks.length >= 2) {
+					const isLink = node.node.getChild('URL') !== null || node.node.getChild('LinkLabel') !== null
+					if (isLink && marks.length >= 2) {
 						ranges.push(hidden.range(node.from, marks[0].to))
 						ranges.push(Decoration.mark({ class: 'cm-nw-link' }).range(marks[0].to, marks[1].from))
 						ranges.push(hidden.range(marks[1].from, node.to))
@@ -259,7 +261,7 @@ const livePreviewTheme = EditorView.baseTheme({
 	'.cm-nw-em': { fontStyle: 'italic' },
 	'.cm-nw-code': { fontFamily: 'var(--font-face-monospace, monospace)', background: 'var(--color-background-dark)', borderRadius: '3px' },
 	'.cm-nw-highlight': { background: 'var(--color-warning-hover, #fff3a0)' },
-	'.cm-nw-link': { color: 'var(--color-primary-element-text, var(--color-primary-element))', textDecoration: 'underline', cursor: 'pointer' },
+	'.cm-nw-link': { color: 'var(--color-primary-element)', textDecoration: 'underline', cursor: 'pointer' },
 	'.cm-nw-link.is-unresolved': { opacity: '0.7', textDecorationStyle: 'dashed' },
 	'.cm-nw-embed': { padding: '0 6px', border: '1px solid var(--color-border)', borderRadius: '4px', fontSize: '0.9em' },
 	'.cm-nw-image': { maxWidth: '100%', verticalAlign: 'middle' },

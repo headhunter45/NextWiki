@@ -41,4 +41,12 @@ describe('live preview', () => {
 		const doc = 'Text\n\n![[pic.png|200]]\n\nend'
 		expect(decorate(doc, 0).some((d) => d.widget === 'ImageWidget')).toBe(true)
 	})
+
+	it('treats only [text](url) and [text][ref] as links, so plugin syntax keeps its own look', () => {
+		const doc = 'A [site](https://example.com) and :color[Hello]{color=yellow}.\n\nend'
+		const out = decorate(doc, doc.length)
+		const links = out.filter((d) => d.cls === 'cm-nw-link')
+		expect(links).toHaveLength(1)
+		expect(doc.slice(links[0].from, links[0].to)).toBe('site')
+	})
 })

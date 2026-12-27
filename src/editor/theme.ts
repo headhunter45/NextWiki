@@ -55,9 +55,6 @@ export const nextcloudEditorTheme = EditorView.theme({
  */
 export const nextcloudHighlightStyle = HighlightStyle.define([
 	{ tag: tags.heading, fontWeight: 'bold' },
-	{ tag: tags.heading1, fontSize: '1.6em' },
-	{ tag: tags.heading2, fontSize: '1.4em' },
-	{ tag: tags.heading3, fontSize: '1.2em' },
 	{ tag: tags.emphasis, fontStyle: 'italic' },
 	{ tag: tags.strong, fontWeight: 'bold' },
 	{ tag: tags.strikethrough, textDecoration: 'line-through' },
