@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Tom Hicks <headhunter3@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: PHP
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer run lint
+      - run: composer run test:unit
+      - run: composer run psalm

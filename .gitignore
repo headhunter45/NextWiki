@@ -1,1 +1,6 @@
+vendor/
+node_modules/
+js/
+css/
+.phpunit.cache/
 .ot/bin/

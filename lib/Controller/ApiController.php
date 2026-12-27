@@ -1,0 +1,477 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Tom Hicks <headhunter3@gmail.com>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\NextWiki\Controller;
+
+use OCA\NextWiki\AppInfo\Application;
+use OCA\NextWiki\Db\Page;
+use OCA\NextWiki\Db\Wiki;
+use OCA\NextWiki\Service\ConflictException;
+use OCA\NextWiki\Service\IndexService;
+use OCA\NextWiki\Service\NotFoundException;
+use OCA\NextWiki\Service\PageService;
+use OCA\NextWiki\Service\PublishService;
+use OCA\NextWiki\Service\RevisionService;
+use OCA\NextWiki\Service\WikiService;
+use OCA\NextWiki\Util\PathUtil;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\FrontpageRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\Response;
+use OCP\AppFramework\Http\StreamResponse;
+use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\IRequest;
+use Psr\Log\LoggerInterface;
+
+/**
+ * JSON API for the wiki web UI. Every endpoint is scoped to wikis the current
+ * user owns.
+ */
+class ApiController extends Controller {
+	public function __construct(
+		IRequest $request,
+		private ?string $userId,
+		private WikiService $wikis,
+		private IndexService $index,
+		private PageService $pages,
+		private RevisionService $revisions,
+		private PublishService $publisher,
+		private LoggerInterface $logger,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis')]
+	public function listWikis(): JSONResponse {
+		return $this->handle(fn () => ['wikis' => $this->wikis->listForUser($this->uid())]);
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis')]
+	public function createWiki(string $path, ?string $title = null): JSONResponse {
+		return $this->handle(function () use ($path, $title) {
+			$wiki = $this->wikis->create($this->uid(), $path, $title);
+			$stats = $this->index->reindex($wiki);
+			return ['wiki' => $wiki, 'indexed' => $stats];
+		}, Http::STATUS_CREATED);
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}')]
+	public function getWiki(int $wikiId): JSONResponse {
+		return $this->handle(function () use ($wikiId) {
+			$wiki = $this->wiki($wikiId);
+			$root = $this->wikis->rootFolder($wiki);
+			return [
+				'wiki' => $wiki,
+				'rootPath' => $this->userPath($root),
+				'obsidian' => $this->obsidianSettings($root),
+			];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}')]
+	public function updateWiki(int $wikiId, ?string $title = null, ?string $homePage = null, ?bool $publicEnabled = null, ?string $publicSlug = null, ?string $publishDefault = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $title, $homePage, $publicEnabled, $publicSlug, $publishDefault) {
+			$params = $this->request->getParams();
+			$settings = [];
+			if ($title !== null) {
+				$settings['title'] = $title;
+			}
+			if (array_key_exists('homePage', $params)) {
+				$settings['homePage'] = $homePage;
+			}
+			if (array_key_exists('publicSlug', $params)) {
+				$settings['publicSlug'] = $publicSlug;
+			}
+			if ($publicEnabled !== null) {
+				$settings['publicEnabled'] = $publicEnabled;
+			}
+			if ($publishDefault !== null) {
+				$settings['publishDefault'] = $publishDefault;
+			}
+			return ['wiki' => $this->wikis->update($this->wiki($wikiId), $settings)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'DELETE', url: '/api/wikis/{wikiId}')]
+	public function deleteWiki(int $wikiId): JSONResponse {
+		return $this->handle(function () use ($wikiId) {
+			$this->wikis->delete($this->wiki($wikiId));
+			return ['deleted' => true];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/reindex')]
+	public function reindex(int $wikiId): JSONResponse {
+		return $this->handle(fn () => ['indexed' => $this->index->reindex($this->wiki($wikiId))]);
+	}
+
+	/**
+	 * All pages with their index data, plus every file path for link resolution.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/pages')]
+	public function listPages(int $wikiId): JSONResponse {
+		return $this->handle(function () use ($wikiId) {
+			$wiki = $this->wiki($wikiId);
+			return [
+				'pages' => $this->pageMapperList($wiki),
+				'files' => $this->index->files($wiki),
+			];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/pages')]
+	public function createPage(int $wikiId, string $path, string $content = ''): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $content) {
+			$wiki = $this->wiki($wikiId);
+			return ['page' => $this->pages->create($wiki, $path, $content, $this->uid())];
+		}, Http::STATUS_CREATED);
+	}
+
+	/**
+	 * Everything the page view needs: index data, the working copy, the
+	 * published revision and the user's autosaved draft.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/page')]
+	public function getPage(int $wikiId, string $path): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->findIncludingDeleted($wiki, $path);
+			$working = null;
+			if ($page->getDeletedAt() === null) {
+				$working = $this->pages->working($wiki, $page);
+			}
+			$published = null;
+			if ($page->getPublishedRevId() !== null) {
+				$revision = $this->revisions->get($page, $page->getPublishedRevId());
+				$published = [
+					'revision' => $revision,
+					'content' => $this->revisions->content($revision),
+					'public' => PublishService::isPublic($wiki, $page),
+				];
+			}
+			return [
+				'page' => $page,
+				'deleted' => $page->getDeletedAt() !== null,
+				'working' => $working,
+				'head' => $this->revisions->head($page),
+				'published' => $published,
+				'draft' => $this->pages->getDraft($page, $this->uid()),
+			];
+		});
+	}
+
+	/**
+	 * Raw content of another page, for embeds and transclusion in the reader.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/content')]
+	public function content(int $wikiId, string $path, string $version = 'working'): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $version) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->findIncludingDeleted($wiki, $path);
+			if ($version === 'published') {
+				if ($page->getPublishedRevId() === null) {
+					throw new NotFoundException('The page is not published');
+				}
+				return ['content' => $this->revisions->content($this->revisions->get($page, $page->getPublishedRevId()))];
+			}
+			if ($page->getDeletedAt() !== null) {
+				throw new NotFoundException('The page was deleted');
+			}
+			return ['content' => $this->pages->working($wiki, $page)['content']];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}/page')]
+	public function savePage(int $wikiId, string $path, string $content, ?string $etag = null, ?string $message = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $content, $etag, $message) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->find($wiki, $path);
+			$page = $this->pages->save($wiki, $page, $content, $etag, $this->uid(), $message);
+			return [
+				'page' => $page,
+				'working' => $this->pages->working($wiki, $page),
+				'head' => $this->revisions->head($page),
+			];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/page/publish')]
+	public function publish(int $wikiId, string $path, ?int $revisionId = null, ?string $message = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $revisionId, $message) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->findIncludingDeleted($wiki, $path);
+			$revision = $revisionId !== null ? $this->revisions->get($page, $revisionId) : null;
+			$page = $this->publisher->publish($wiki, $page, $revision, $message, $this->uid());
+			return ['page' => $page, 'public' => PublishService::isPublic($wiki, $page)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/page/unpublish')]
+	public function unpublish(int $wikiId, string $path): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->findIncludingDeleted($wiki, $path);
+			return ['page' => $this->publisher->unpublish($page)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/page/revisions')]
+	public function revisions(int $wikiId, string $path, int $limit = 100, int $offset = 0): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $limit, $offset) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->findIncludingDeleted($wiki, $path);
+			return ['revisions' => $this->revisions->history($page, max(1, min($limit, 500)), max(0, $offset))];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/page/revision')]
+	public function revision(int $wikiId, string $path, int $id): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $id) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->findIncludingDeleted($wiki, $path);
+			$revision = $this->revisions->get($page, $id);
+			return ['revision' => $revision, 'content' => $this->revisions->content($revision)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/page/restore')]
+	public function restore(int $wikiId, string $path, int $revisionId): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $revisionId) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->find($wiki, $path);
+			$revision = $this->revisions->get($page, $revisionId);
+			$page = $this->pages->restore($wiki, $page, $revision, $this->uid());
+			return ['page' => $page, 'head' => $this->revisions->head($page)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}/page/draft')]
+	public function putDraft(int $wikiId, string $path, string $content, ?int $baseRevId = null, ?string $baseEtag = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $content, $baseRevId, $baseEtag) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->find($wiki, $path);
+			return ['draft' => $this->pages->putDraft($page, $this->uid(), $content, $baseRevId, $baseEtag)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'DELETE', url: '/api/wikis/{wikiId}/page/draft')]
+	public function deleteDraft(int $wikiId, string $path): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path) {
+			$wiki = $this->wiki($wikiId);
+			$page = $this->pages->find($wiki, $path);
+			$this->pages->deleteDraft($page, $this->uid());
+			return ['deleted' => true];
+		});
+	}
+
+	/**
+	 * Streams a file from the wiki folder (images, PDFs and other attachments).
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/file')]
+	public function file(int $wikiId, string $path): Response {
+		try {
+			$wiki = $this->wiki($wikiId);
+			$path = PathUtil::normalize($path);
+			if (PathUtil::isIgnored($path)) {
+				throw new NotFoundException('File not found');
+			}
+			$node = $this->wikis->rootFolder($wiki)->get($path);
+			if (!$node instanceof File) {
+				throw new NotFoundException('File not found');
+			}
+			return $this->stream($node->fopen('rb'), $node->getMimetype(), $node->getName(), $node->getSize(), $node->getEtag());
+		} catch (\Throwable $e) {
+			return $this->error($e);
+		}
+	}
+
+	/**
+	 * Saves an uploaded file (for example a pasted image) into the wiki's
+	 * attachment folder, following the Obsidian setting when there is one.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/attachments')]
+	public function upload(int $wikiId, string $pagePath = ''): JSONResponse {
+		return $this->handle(function () use ($wikiId, $pagePath) {
+			$wiki = $this->wiki($wikiId);
+			$upload = $this->request->getUploadedFile('file');
+			if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'])) {
+				throw new \InvalidArgumentException('No file was uploaded');
+			}
+			$root = $this->wikis->rootFolder($wiki);
+			$folderPath = $this->attachmentFolder($root, PathUtil::normalize($pagePath));
+			$folder = $root;
+			if ($folderPath !== '') {
+				$folder = $root->nodeExists($folderPath) ? $root->get($folderPath) : $root->newFolder($folderPath);
+			}
+			if (!$folder instanceof Folder) {
+				throw new \InvalidArgumentException('The attachment folder is a file');
+			}
+			$name = $this->safeName((string)$upload['name']);
+			$name = $folder->getNonExistingName($name);
+			$handle = fopen($upload['tmp_name'], 'rb');
+			if ($handle === false) {
+				throw new \RuntimeException('Could not read the upload');
+			}
+			$file = $folder->newFile($name, $handle);
+			$this->index->invalidateFiles($wiki);
+			$relative = PathUtil::relative($root->getPath(), $file->getPath()) ?? $name;
+			return ['path' => $relative, 'name' => $name];
+		}, Http::STATUS_CREATED);
+	}
+
+	private function pageMapperList(Wiki $wiki): array {
+		return array_map(function (Page $page) use ($wiki) {
+			$data = $page->jsonSerialize();
+			$data['public'] = PublishService::isPublic($wiki, $page);
+			return $data;
+		}, $this->index->pages($wiki));
+	}
+
+	/**
+	 * @return array{attachmentFolderPath: string, useMarkdownLinks: bool, newLinkFormat: string}
+	 */
+	private function obsidianSettings(Folder $root): array {
+		$settings = ['attachmentFolderPath' => 'attachments', 'useMarkdownLinks' => false, 'newLinkFormat' => 'shortest'];
+		try {
+			$file = $root->get('.obsidian/app.json');
+			if ($file instanceof File) {
+				$json = json_decode($file->getContent(), true);
+				if (is_array($json)) {
+					if (isset($json['attachmentFolderPath']) && is_string($json['attachmentFolderPath'])) {
+						$settings['attachmentFolderPath'] = $json['attachmentFolderPath'];
+					}
+					if (isset($json['useMarkdownLinks'])) {
+						$settings['useMarkdownLinks'] = (bool)$json['useMarkdownLinks'];
+					}
+					if (isset($json['newLinkFormat']) && is_string($json['newLinkFormat'])) {
+						$settings['newLinkFormat'] = $json['newLinkFormat'];
+					}
+				}
+			}
+		} catch (\Throwable) {
+			// No Obsidian settings: keep the defaults.
+		}
+		return $settings;
+	}
+
+	/**
+	 * Obsidian's attachmentFolderPath: `/` is the vault root, `./` the note's
+	 * folder, `./sub` a folder under the note's folder, anything else a path
+	 * from the vault root.
+	 */
+	private function attachmentFolder(Folder $root, string $pagePath): string {
+		$setting = $this->obsidianSettings($root)['attachmentFolderPath'];
+		$noteDir = PathUtil::dirname($pagePath);
+		if ($setting === '/' || $setting === '') {
+			return '';
+		}
+		if ($setting === './' || $setting === '.') {
+			return $noteDir;
+		}
+		if (str_starts_with($setting, './')) {
+			return PathUtil::normalize($noteDir . '/' . substr($setting, 2));
+		}
+		return PathUtil::normalize($setting);
+	}
+
+	private function safeName(string $name): string {
+		$name = basename(str_replace('\\', '/', $name));
+		$name = preg_replace('/[\x00-\x1f\/:*?"<>|]/', '_', $name) ?? 'file';
+		$name = ltrim($name, '.');
+		return $name === '' ? 'Pasted file' : mb_substr($name, 0, 200);
+	}
+
+	private function userPath(Folder $root): string {
+		// /<user>/files/Some/Folder -> Some/Folder
+		$parts = explode('/', ltrim($root->getPath(), '/'), 3);
+		return $parts[2] ?? '';
+	}
+
+	/**
+	 * @param resource $handle
+	 */
+	private function stream($handle, string $mime, string $name, int|float $size, string $etag): Response {
+		$response = new StreamResponse($handle);
+		$inline = preg_match('#^(image/(png|jpe?g|gif|webp|avif|bmp)|application/pdf|audio/|video/|text/plain)#', $mime) === 1;
+		$response->addHeader('Content-Type', $inline ? $mime : 'application/octet-stream');
+		$response->addHeader('Content-Disposition', ($inline ? 'inline' : 'attachment') . '; filename="' . rawurlencode($name) . '"');
+		$response->addHeader('Content-Length', (string)$size);
+		$response->addHeader('X-Content-Type-Options', 'nosniff');
+		$response->setETag($etag);
+		return $response;
+	}
+
+	private function uid(): string {
+		if ($this->userId === null) {
+			throw new NotFoundException('Not logged in');
+		}
+		return $this->userId;
+	}
+
+	private function wiki(int $id): Wiki {
+		return $this->wikis->getForUser($id, $this->uid());
+	}
+
+	private function handle(callable $fn, int $status = Http::STATUS_OK): JSONResponse {
+		try {
+			return new JSONResponse($fn(), $status);
+		} catch (\Throwable $e) {
+			return $this->error($e);
+		}
+	}
+
+	private function error(\Throwable $e): JSONResponse {
+		if ($e instanceof ConflictException) {
+			return new JSONResponse([
+				'error' => $e->getMessage(),
+				'conflict' => [
+					'content' => $e->currentContent,
+					'etag' => $e->currentEtag,
+					'revisionId' => $e->currentRevisionId,
+				],
+			], Http::STATUS_CONFLICT);
+		}
+		if ($e instanceof NotFoundException || $e instanceof \OCP\Files\NotFoundException) {
+			return new JSONResponse(['error' => $e->getMessage() ?: 'Not found'], Http::STATUS_NOT_FOUND);
+		}
+		if ($e instanceof \InvalidArgumentException) {
+			return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		}
+		if ($e instanceof \OCP\Files\NotPermittedException) {
+			return new JSONResponse(['error' => 'You do not have permission to change this file'], Http::STATUS_FORBIDDEN);
+		}
+		$this->logger->error('NextWiki API error: ' . $e->getMessage(), ['exception' => $e]);
+		return new JSONResponse(['error' => 'Something went wrong on the server'], Http::STATUS_INTERNAL_SERVER_ERROR);
+	}
+}
