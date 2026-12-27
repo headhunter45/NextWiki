@@ -28,6 +28,18 @@ export interface WikiSettings {
 	approvedScripts: Record<string, string>
 }
 
+export interface ExportPlan {
+	folder: string | null
+	pages: Array<{ path: string, title: string, content: string, frontmatter: string | null, publishedAt: number | null }>
+	files: string[]
+}
+
+export interface ExportNavNode {
+	label: string
+	path?: string
+	children?: ExportNavNode[]
+}
+
 export type PendingChange = 'new' | 'edited' | 'moved' | 'deleted'
 
 export interface ObsidianSettings {
@@ -146,6 +158,9 @@ export const api = {
 	deleteDraft: (id: number, path: string) => call(axios.delete(base(`/wikis/${id}/page/draft`), { params: { path } })),
 	fileUrl: (id: number, path: string) => `${base(`/wikis/${id}/file`)}?path=${encodeURIComponent(path)}`,
 	fileText: (id: number, path: string) => call<string>(axios.get(base(`/wikis/${id}/file`), { params: { path }, responseType: 'text', transformResponse: (r) => r })),
+	exportPlan: (id: number) => call<ExportPlan>(axios.get(base(`/wikis/${id}/export`))),
+	exportWrite: (id: number, body: { pages: Record<string, { html: string }>, nav: ExportNavNode[], data: Record<string, string>, search: string }) =>
+		call<{ result: { written: number, unchanged: number, removed: number, pages: number, folder: string } }>(axios.post(base(`/wikis/${id}/export`), body)).then((r) => r.result),
 	publishedFileUrl: (id: number, page: string, path: string) => `${base(`/wikis/${id}/published-file`)}?page=${encodeURIComponent(page)}&path=${encodeURIComponent(path)}`,
 	pending: (id: number) => call<{ pending: Array<{ page: PageInfo, change: PendingChange }> }>(axios.get(base(`/wikis/${id}/pending`))).then((r) => r.pending),
 	publishMany: (id: number, pageIds: number[], message?: string) =>

@@ -52,19 +52,31 @@
 				</NcButton>
 			</div>
 
-			<h3>{{ t('nextwiki', 'Public site') }}</h3>
+			<h3>{{ t('nextwiki', 'Static site export') }}</h3>
+			<p class="nw-muted">
+				{{ t('nextwiki', 'Writes the public pages as a static website (HTML, CSS, a small script and attachments) into a folder outside the wiki. Copy that folder to your web host. Only published versions are exported.') }}
+			</p>
+			<NcCheckboxRadioSwitch v-model="publishDefault" value="opt-in" name="publish-default" type="radio">
+				{{ t('nextwiki', 'Only pages with "publish: true" in their properties are public') }}
+			</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="publishDefault" value="all" name="publish-default" type="radio">
+				{{ t('nextwiki', 'All published pages are public, except those with "publish: false"') }}
+			</NcCheckboxRadioSwitch>
+			<NcTextField v-model="exportFolder" :label="t('nextwiki', 'Export folder')" :helper-text="t('nextwiki', 'A folder in your files outside the wiki, for example Websites/wiki-site')" />
+			<div class="nw-settings-row">
+				<NcButton :disabled="busy || !exportFolder.trim()" @click="runExport">
+					{{ t('nextwiki', 'Export now') }}
+				</NcButton>
+				<span class="nw-muted">{{ exportStatus }}</span>
+			</div>
+
+			<h3>{{ t('nextwiki', 'Live public site (optional preview)') }}</h3>
 			<p class="nw-muted">
 				{{ t('nextwiki', 'Anyone with the link can read published pages that are public. Only the published version of a page is shown, never the working copy.') }}
 			</p>
 			<NcTextField v-model="slug" :label="t('nextwiki', 'Public address')" :helper-text="publicUrlPreview" />
 			<NcCheckboxRadioSwitch v-model="publicEnabled" type="switch">
 				{{ t('nextwiki', 'Public site on') }}
-			</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="publishDefault" value="opt-in" name="publish-default" type="radio">
-				{{ t('nextwiki', 'Only pages with "publish: true" in their properties are public') }}
-			</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="publishDefault" value="all" name="publish-default" type="radio">
-				{{ t('nextwiki', 'All published pages are public, except those with "publish: false"') }}
 			</NcCheckboxRadioSwitch>
 
 			<NcNoteCard v-if="error" type="error" :text="error" />
@@ -133,6 +145,8 @@ const folderNotes = ref<'beside' | 'inside'>(props.wiki.settings?.folderNotes ??
 const propertyFiles = ref<string[]>(props.wiki.settings?.propertyFiles ?? [])
 const scriptPath = ref<string | null>(null)
 const scriptReview = ref<{ path: string, hash: string, preview: string } | null>(null)
+const exportFolder = ref(props.wiki.settings?.exportFolder ?? '')
+const exportStatus = ref('')
 const busy = ref(false)
 const error = ref<string | null>(null)
 const reindexResult = ref('')
@@ -154,12 +168,33 @@ async function save() {
 			publishDefault: publishDefault.value,
 			folderNotes: folderNotes.value,
 			propertyFiles: propertyFiles.value,
+			exportFolder: exportFolder.value.trim() || null,
 		})
 		await api.updateWiki(props.wiki.id, { publicEnabled: publicEnabled.value })
 		await Promise.all([loadWikis(), openWiki(props.wiki.id, true)])
 		showSuccess(t('nextwiki', 'Settings saved'))
 		emit('close')
 	} catch (e) {
+		error.value = e instanceof Error ? e.message : String(e)
+	} finally {
+		busy.value = false
+	}
+}
+
+async function runExport() {
+	busy.value = true
+	error.value = null
+	try {
+		await api.updateWiki(props.wiki.id, { exportFolder: exportFolder.value.trim() || null })
+		const { exportSite } = await import('../export.ts')
+		const result = await exportSite(props.wiki.id, homePage.value, folderNotes.value, (done, total) => {
+			exportStatus.value = t('nextwiki', 'Rendering page {done} of {total}…', { done, total })
+		})
+		exportStatus.value = t('nextwiki', 'Exported {pages} pages to {folder}: {written} files written, {unchanged} unchanged, {removed} removed.', {
+			pages: result.pages, folder: result.folder, written: result.written, unchanged: result.unchanged, removed: result.removed,
+		})
+	} catch (e) {
+		exportStatus.value = ''
 		error.value = e instanceof Error ? e.message : String(e)
 	} finally {
 		busy.value = false

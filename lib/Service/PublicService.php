@@ -49,7 +49,7 @@ class PublicService {
 	public static function visibleFiles(array $pages): array {
 		$files = [];
 		foreach ($pages as $page) {
-			$files[$page->getPath()] = true;
+			$files[self::path($page)] = true;
 			foreach (array_keys(self::manifest($page)) as $attachment) {
 				$files[(string)$attachment] = true;
 			}
@@ -65,11 +65,19 @@ class PublicService {
 	public function page(Wiki $wiki, string $path): Page {
 		$path = PathUtil::normalize($path);
 		foreach ($this->publicPages($wiki) as $page) {
-			if ($page->getPath() === $path) {
+			if (self::path($page) === $path) {
 				return $page;
 			}
 		}
 		throw new NotFoundException('Page not found');
+	}
+
+	/**
+	 * Where visitors see the page: its path when it was last published, so a
+	 * move only shows once it is published.
+	 */
+	public static function path(Page $page): string {
+		return $page->getPublishedPath() ?? $page->getPath();
 	}
 
 	public function content(Page $page): string {

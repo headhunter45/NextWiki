@@ -5,15 +5,20 @@ A markdown wiki app for Nextcloud that stays compatible with Obsidian vaults.
 Each wiki is a plain Obsidian vault folder in Nextcloud Files. The app adds what a vault lacks for team documentation:
 
 - **Page and attachment history** in an app-owned revision store.
-- **A published version and a working draft**, Confluence-style. Editors work on the draft with a live preview, then publish.
-- **Obsidian compatibility**: wikilinks, embeds, callouts, properties, tags and Bases (`.base` files), plus a plugin interface for custom directives.
-- **Public read-only pages** rendered from published revisions only.
+- **Edit, save, publish**, Confluence-style: readers see the published version; edits, renames and deletions wait for the next publish.
+- **Obsidian-style editing**: live preview, source and reading modes, `[[` autocomplete for pages, headings and blocks, and transclusion.
+- **Obsidian compatibility**: wikilinks, embeds, callouts, properties, tags and Bases (`.base` files, table and cards views), plus CSV and JSON data files as Bases sources.
+- **Plugins** through `window.NextWiki`: block renderers for directives, Bases card buttons, `obsidian://` link handlers, editor extensions and side panels.
+- **Sharing through Nextcloud**: read-write share users edit and publish, read-only users read. Works in user folders and Team folders.
+- **Static site export** of the public pages into a folder outside the wiki, with sortable Bases tables. An optional live public site serves the same pages.
 
 Status: MVP in progress, not yet tested on a live server. See [docs/design.md](docs/design.md) for the design and MVP scope.
 
 ## Development
 
-Requirements: Nextcloud 33 to 35, PHP 8.2 or later, Node 22.
+Requirements: Nextcloud 32 to 35, PHP 8.2 or later, Node 22.
+
+Moving an existing vault in, with its git history: see [docs/import.md](docs/import.md).
 
 ```sh
 # in your Nextcloud apps (or apps-extra) folder
@@ -38,7 +43,9 @@ Code layout:
 
 - `lib/`: the PHP backend (file listener, revision store, index, API)
 - `src/render/`: the markdown renderer and Bases engine, shared by every view
-- `src/`: the Vue 3 web UI
+- `src/`: the Vue 3 web UI (`src/editor/` for the CodeMirror live preview, `src/plugins.ts` for the plugin interface, `src/export.ts` for the static export)
+- `export/`: the stylesheet and script copied into every static export
+- `scripts/`: tools that run outside Nextcloud, such as the git history export
 
 ## Task tracking
 

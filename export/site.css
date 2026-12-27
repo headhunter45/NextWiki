@@ -1,0 +1,52 @@
+/* SPDX-FileCopyrightText: 2026 Tom Hicks <headhunter3@gmail.com>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Styles for the static site NextWiki exports. */
+:root {
+	--text: #1f2328;
+	--muted: #59636e;
+	--link: #0969da;
+	--border: #d1d9e0;
+	--bg: #ffffff;
+	--panel: #f6f8fa;
+	color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+	:root { --text: #e6edf3; --muted: #9198a1; --link: #4493f8; --border: #3d444d; --bg: #0d1117; --panel: #151b23; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+a { color: var(--link); }
+.site-header { display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.site-title { font-weight: 700; color: var(--text); text-decoration: none; }
+.site-search { margin-inline-start: auto; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); min-width: 200px; }
+.site-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1200px; margin: 0 auto; }
+.site-nav { padding: 16px; border-inline-end: 1px solid var(--border); font-size: 14px; }
+.site-nav ul { list-style: none; margin: 0; padding-inline-start: 14px; }
+.site-nav > ul { padding: 0; }
+.site-nav a { text-decoration: none; color: var(--text); }
+.site-nav a[aria-current="page"] { font-weight: 700; color: var(--link); }
+.site-main { padding: 24px 32px; min-width: 0; }
+.search-results { list-style: none; padding: 0; }
+.search-results li { margin-bottom: 12px; }
+@media (max-width: 800px) { .site-layout { grid-template-columns: 1fr; } .site-nav { border: 0; border-bottom: 1px solid var(--border); } }
+
+.nw-markdown img { max-width: 100%; }
+.nw-markdown pre { background: var(--panel); padding: 12px; overflow: auto; border-radius: 6px; }
+.nw-markdown code { background: var(--panel); padding: 1px 4px; border-radius: 4px; }
+.nw-markdown pre code { padding: 0; }
+.nw-markdown table { border-collapse: collapse; margin: 12px 0; display: block; overflow: auto; }
+.nw-markdown th, .nw-markdown td { border: 1px solid var(--border); padding: 6px 10px; text-align: start; }
+.nw-markdown blockquote { margin: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--border); color: var(--muted); }
+.nw-markdown mark { background: #fff3a0; color: #1f2328; }
+.callout { border-inline-start: 4px solid var(--link); background: var(--panel); padding: 8px 12px; border-radius: 6px; margin: 12px 0; }
+.callout-title { font-weight: 700; }
+.callout[data-callout="warning"], .callout[data-callout="caution"] { border-color: #d29922; }
+.callout[data-callout="danger"], .callout[data-callout="bug"], .callout[data-callout="failure"] { border-color: #f85149; }
+.callout[data-callout="tip"], .callout[data-callout="success"] { border-color: #3fb950; }
+.internal-link.is-unresolved { color: var(--muted); }
+.tag { background: var(--panel); border-radius: 10px; padding: 0 8px; font-size: 0.9em; }
+.nw-embed { border-inline-start: 2px solid var(--border); padding-inline-start: 12px; }
+table.nw-sortable th { cursor: pointer; user-select: none; }
+table.nw-sortable th[aria-sort="ascending"]::after { content: " ▲"; }
+table.nw-sortable th[aria-sort="descending"]::after { content: " ▼"; }
+.nw-base-title { font-weight: 600; margin: 12px 0 4px; }

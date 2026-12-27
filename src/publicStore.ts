@@ -90,6 +90,9 @@ export function treePages(): PageInfo[] {
 		publishedBy: null,
 		publishedTitle: page.title,
 		publishFlag: true,
+		publishedPath: page.path,
 		unpublishedChanges: false,
+		pendingChange: null,
+		deleted: false,
 	}))
 }

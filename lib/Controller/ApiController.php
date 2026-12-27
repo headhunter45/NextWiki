@@ -14,6 +14,7 @@ use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\Wiki;
 use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\ConflictException;
+use OCA\NextWiki\Service\ExportService;
 use OCA\NextWiki\Service\ForbiddenException;
 use OCA\NextWiki\Service\IndexService;
 use OCA\NextWiki\Service\NotFoundException;
@@ -49,6 +50,7 @@ class ApiController extends Controller {
 		private RevisionService $revisions,
 		private PublishService $publisher,
 		private BlobStore $blobs,
+		private ExportService $exporter,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -380,6 +382,43 @@ class ApiController extends Controller {
 		} catch (\Throwable $e) {
 			return $this->error($e);
 		}
+	}
+
+	/**
+	 * What the browser needs to render the static export.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/export')]
+	public function exportPlan(int $wikiId): JSONResponse {
+		return $this->handle(fn () => $this->exporter->plan($this->editable($wikiId)));
+	}
+
+	/**
+	 * Writes the static export from pages the browser rendered.
+	 *
+	 * @param array<string, array{html: string}> $pages
+	 * @param list<array<string, mixed>> $nav
+	 * @param array<string, string> $data
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/export')]
+	public function export(int $wikiId, array $pages = [], array $nav = [], array $data = [], string $search = '[]'): JSONResponse {
+		return $this->handle(function () use ($wikiId, $pages, $nav, $data, $search) {
+			$wiki = $this->editable($wikiId);
+			$rendered = [];
+			foreach ($pages as $path => $page) {
+				if (is_array($page) && is_string($page['html'] ?? null)) {
+					$rendered[(string)$path] = ['html' => $page['html']];
+				}
+			}
+			$json = [];
+			foreach ($data as $name => $text) {
+				if (is_string($text)) {
+					$json[(string)$name] = $text;
+				}
+			}
+			return ['result' => $this->exporter->write($wiki, $this->uid(), $rendered, array_values(array_filter($nav, 'is_array')), $json, $search)];
+		});
 	}
 
 	/**

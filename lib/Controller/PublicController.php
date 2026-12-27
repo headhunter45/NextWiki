@@ -141,7 +141,7 @@ class PublicController extends Controller {
 	 */
 	private function homePage(?string $configured, array $pages): ?string {
 		foreach ($pages as $page) {
-			if ($page->getPath() === $configured) {
+			if (PublicService::path($page) === $configured) {
 				return $configured;
 			}
 		}
@@ -150,7 +150,7 @@ class PublicController extends Controller {
 
 	private function pageSummary(Page $page): array {
 		return [
-			'path' => $page->getPath(),
+			'path' => PublicService::path($page),
 			'title' => $page->getPublishedTitle() ?? $page->getTitle(),
 			'frontmatter' => $page->getPublishedFrontmatter(),
 			'publishedAt' => $page->getPublishedAt(),

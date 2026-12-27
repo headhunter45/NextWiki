@@ -11,9 +11,11 @@
 	<description><![CDATA[NextWiki turns a folder in Nextcloud Files into a wiki without changing the folder: it stays a plain Obsidian vault.
 
 - Page and attachment history in an app-owned revision store
-- A published version and a working draft, with a live preview editor
+- Edit, save and publish: readers see the published version
+- An Obsidian-style live preview editor
 - Obsidian syntax: wikilinks, embeds, callouts, properties, tags and Bases
-- Public read-only pages built from published revisions only]]></description>
+- Access from Nextcloud shares, in user folders and Team folders
+- A static site export of the public pages]]></description>
 	<version>0.1.0</version>
 	<licence>agpl</licence>
 	<author mail="headhunter3@gmail.com">Tom Hicks</author>
