@@ -30,6 +30,9 @@
 	</dependencies>
 	<commands>
 		<command>OCA\NextWiki\Command\Import</command>
+		<command>OCA\NextWiki\Command\PluginInstall</command>
+		<command>OCA\NextWiki\Command\PluginList</command>
+		<command>OCA\NextWiki\Command\PluginRemove</command>
 	</commands>
 	<navigations>
 		<navigation>

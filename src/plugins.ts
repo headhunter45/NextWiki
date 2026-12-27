@@ -14,7 +14,13 @@
  * - buttons on Bases cards and table rows,
  * - handlers for `obsidian://<name>?...` links,
  * - CodeMirror extensions for the editor (live preview decorations),
- * - side panels next to a page (for example a state inspector).
+ * - side panels next to a page (for example a state inspector),
+ * - headers drawn above a page's content (for example an action bar).
+ *
+ * The admin installs plugins with `occ nextwiki:plugin:install`; the app
+ * loads each one before it starts (see pluginLoader.ts). The types a plugin
+ * author needs are in types/nextwiki-plugin.d.ts; keep that file in step
+ * with this one.
  *
  * Writes go through `setProperties`, which changes only the touched keys and
  * lands in the working copy until the next publish.
@@ -24,7 +30,7 @@ import * as cmState from '@codemirror/state'
 import * as cmView from '@codemirror/view'
 import { api } from './api.ts'
 import { editorLivePreviewField } from './editor/livePreview.ts'
-import type { SectionPlugin } from './render/index.ts'
+import { type RenderContext, type SectionPlugin, renderMarkdown } from './render/index.ts'
 
 export { parseProtocolUrl } from './protocolUrl.ts'
 
@@ -53,6 +59,8 @@ export interface PluginHelpers {
 	notify(message: string, type?: 'info' | 'success' | 'error'): void
 	/** Asks the page to render again (after state changes). */
 	refresh(): void
+	/** Renders markdown with the wiki's renderer, as sanitized HTML. */
+	renderMarkdown(markdown: string): Promise<string>
 }
 
 export interface SectionContext extends PageInfo {
@@ -90,6 +98,15 @@ export type ProtocolHandler = (params: Record<string, string>, helpers: PluginHe
 export interface SidePanel {
 	id: string
 	title: string
+	/** Whether the panel shows for this page; it shows on every page without it. */
+	when?(page: PageInfo): boolean
+	mount(el: HTMLElement, ctx: PageInfo & { helpers: PluginHelpers }): void | (() => void)
+}
+
+export interface PageHeader {
+	id: string
+	/** Whether the header shows for this page (for example by a frontmatter property). */
+	when(page: PageInfo): boolean
 	mount(el: HTMLElement, ctx: PageInfo & { helpers: PluginHelpers }): void | (() => void)
 }
 
@@ -100,6 +117,7 @@ export interface PluginDefinition {
 	protocolHandlers?: Record<string, ProtocolHandler>
 	editorExtensions?: Array<cmState.Extension | ((info: PageInfo & { helpers: PluginHelpers }) => cmState.Extension)>
 	panels?: SidePanel[]
+	pageHeaders?: PageHeader[]
 }
 
 const plugins = new Map<string, PluginDefinition>()
@@ -144,8 +162,23 @@ export function protocolHandler(name: string): ProtocolHandler | undefined {
 	return undefined
 }
 
-export function panels(): SidePanel[] {
-	return allPlugins().flatMap((p) => p.panels ?? [])
+export function panels(page?: PageInfo): SidePanel[] {
+	return allPlugins().flatMap((p) => p.panels ?? []).filter((panel) => !page || !panel.when || panel.when(page))
+}
+
+export function pageHeaders(page: PageInfo): PageHeader[] {
+	return allPlugins().flatMap((p) => p.pageHeaders ?? []).filter((header) => header.when(page))
+}
+
+let current: (PageInfo & { helpers: PluginHelpers }) | null = null
+
+/** Set by the page view, so plugins that listen to document events can act on the page on screen. */
+export function setCurrentPage(page: (PageInfo & { helpers: PluginHelpers }) | null): void {
+	current = page
+}
+
+export function currentPage(): (PageInfo & { helpers: PluginHelpers }) | null {
+	return current
 }
 
 export function editorExtensions(info: PageInfo & { helpers: PluginHelpers }): cmState.Extension[] {
@@ -158,6 +191,8 @@ export function makeHelpers(wikiId: number, canWrite: boolean, options: {
 	loadNote: PluginHelpers['loadNote']
 	notify: PluginHelpers['notify']
 	refresh: PluginHelpers['refresh']
+	/** The context the page renders with, for renderMarkdown. */
+	renderContext: () => RenderContext
 	onWritten?: (path: string) => void
 }): PluginHelpers {
 	return {
@@ -173,6 +208,7 @@ export function makeHelpers(wikiId: number, canWrite: boolean, options: {
 		loadApprovedScript: (path) => api.approvedScript(wikiId, path),
 		notify: options.notify,
 		refresh: options.refresh,
+		renderMarkdown: async (markdown) => (await renderMarkdown(markdown, { ...options.renderContext(), sectionPlugins: [] })).html,
 	}
 }
 
@@ -181,6 +217,8 @@ declare global {
 		NextWiki?: {
 			version: number
 			register: typeof register
+			/** The page on screen, with helpers bound to it, or null outside a page. */
+			currentPage: typeof currentPage
 			/** Shared CodeMirror modules, so plugin extensions use the editor's instances. */
 			codemirror: { state: typeof cmState, view: typeof cmView, editorLivePreviewField: typeof editorLivePreviewField }
 		}
@@ -193,8 +231,9 @@ export function exposePluginApi(): void {
 		return
 	}
 	window.NextWiki = {
-		version: 1,
+		version: 2,
 		register,
+		currentPage,
 		codemirror: { state: cmState, view: cmView, editorLivePreviewField },
 	}
 	window.dispatchEvent(new CustomEvent('nextwiki:ready'))

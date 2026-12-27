@@ -150,3 +150,7 @@
 .nw-json-key {
 	font-weight: 600;
 }
+
+.nw-plugin-header {
+	margin-bottom: 12px;
+}

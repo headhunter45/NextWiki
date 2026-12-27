@@ -157,6 +157,7 @@ const pluginExtensions = editorExtensions({
 		loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
 		notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
 		refresh: () => undefined,
+		renderContext: () => previewContext.value,
 	}),
 })
 
@@ -166,6 +167,7 @@ const previewHelpers = makeHelpers(props.wikiId, false, {
 	loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
 	notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
 	refresh: () => undefined,
+	renderContext: () => previewContext.value,
 })
 
 function linkTargets() {

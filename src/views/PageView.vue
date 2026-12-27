@@ -107,6 +107,13 @@
 
 				<div class="nw-page-body">
 					<article class="nw-page-content">
+						<PluginPanel
+							v-for="header in headers"
+							:key="header.id + version"
+							:panel="{ ...header, title: '' }"
+							:page="shownPage"
+							:helpers="helpers"
+							class="nw-plugin-header" />
 						<DiffView v-if="version === 'changes' && detail.published && detail.working" :before="detail.published.content" :after="detail.working.content" />
 						<MarkdownView
 							v-else
@@ -125,7 +132,7 @@
 							v-for="panel in sidePanels"
 							:key="panel.id + version"
 							:panel="panel"
-							:page="{ ...pluginPage, frontmatter: properties }"
+							:page="shownPage"
 							:helpers="helpers" />
 						<PropertiesPanel v-if="Object.keys(properties).length" :properties="properties" />
 						<nav v-if="headings.length > 1" class="nw-toc">
@@ -171,7 +178,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EyeOffIcon from 'vue-material-design-icons/EyeOff.vue'
 import FileDocumentIcon from 'vue-material-design-icons/FileDocument.vue'
@@ -187,7 +194,7 @@ import MarkdownView from '../components/MarkdownView.vue'
 import PropertiesPanel from '../components/PropertiesPanel.vue'
 import PluginPanel from '../components/PluginPanel.vue'
 import PublishDialog from '../components/PublishDialog.vue'
-import { makeHelpers, onPluginsChanged, panels } from '../plugins.ts'
+import { makeHelpers, onPluginsChanged, pageHeaders, panels, setCurrentPage } from '../plugins.ts'
 import { appContext } from '../context.ts'
 import type { Heading } from '../render/index.ts'
 import { backlinks, baseRows, canEdit, dataRecords, forgetData, openWiki, pluginPages, refreshPages, state, updatePage } from '../store.ts'
@@ -292,12 +299,17 @@ const helpers = computed(() => makeHelpers(props.wikiId, pluginPage.value.canWri
 		forgetData()
 		reload()
 	},
+	renderContext: () => renderContext.value,
 }))
 
 const pluginVersion = ref(0)
 const stopPlugins = onPluginsChanged(() => pluginVersion.value++)
 onBeforeUnmount(stopPlugins)
-const sidePanels = computed(() => (pluginVersion.value >= 0 ? panels() : []))
+const shownPage = computed(() => ({ ...pluginPage.value, frontmatter: properties.value }))
+const sidePanels = computed(() => (pluginVersion.value >= 0 ? panels(shownPage.value) : []))
+const headers = computed(() => (pluginVersion.value >= 0 ? pageHeaders(shownPage.value) : []))
+watchEffect(() => setCurrentPage({ ...shownPage.value, helpers: helpers.value }))
+onBeforeUnmount(() => setCurrentPage(null))
 const links = computed<PageInfo[]>(() => (state.current ? backlinks(props.path) : []))
 const minDepth = computed(() => Math.min(...headings.value.map((h) => h.depth)))
 

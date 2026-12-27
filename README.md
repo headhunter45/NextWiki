@@ -18,7 +18,7 @@ Status: MVP in progress, not yet tested on a live server. See [docs/design.md](d
 
 Requirements: Nextcloud 32 to 35, PHP 8.2 or later, Node 22.
 
-Moving an existing vault in, with its git history: see [docs/import.md](docs/import.md).
+Moving an existing vault in, with its git history: see [docs/import.md](docs/import.md). Installing and writing plugins: see [docs/plugins.md](docs/plugins.md).
 
 ```sh
 # in your Nextcloud apps (or apps-extra) folder

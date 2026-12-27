@@ -4,17 +4,17 @@
 -->
 <template>
 	<section class="nw-plugin-panel">
-		<h3>{{ panel.title }}</h3>
+		<h3 v-if="panel.title">{{ panel.title }}</h3>
 		<div ref="host" />
 	</section>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { PageInfo, PluginHelpers, SidePanel } from '../plugins.ts'
+import type { PageInfo, PluginHelpers } from '../plugins.ts'
 
 const props = defineProps<{
-	panel: SidePanel
+	panel: { id: string, title: string, mount(el: HTMLElement, ctx: PageInfo & { helpers: PluginHelpers }): void | (() => void) }
 	page: PageInfo
 	helpers: PluginHelpers
 }>()

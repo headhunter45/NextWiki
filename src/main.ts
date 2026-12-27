@@ -7,6 +7,7 @@ import { generateUrl } from '@nextcloud/router'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
+import { loadPlugins } from './pluginLoader.ts'
 import { exposePluginApi } from './plugins.ts'
 import ChangesView from './views/ChangesView.vue'
 import HomeView from './views/HomeView.vue'
@@ -37,4 +38,4 @@ const router = createRouter({
 })
 
 exposePluginApi()
-createApp(App).use(router).mount('#nextwiki')
+loadPlugins().finally(() => createApp(App).use(router).mount('#nextwiki'))
