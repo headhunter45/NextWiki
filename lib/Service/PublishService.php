@@ -41,7 +41,15 @@ class PublishService {
 	) {
 	}
 
+	/**
+	 * Publishes the page as it stands, or the given revision. For a page whose
+	 * file was deleted, publishing means publishing the deletion: the page
+	 * leaves the published wiki.
+	 */
 	public function publish(Wiki $wiki, Page $page, ?Revision $revision, ?string $message, string $userId): Page {
+		if ($page->getDeletedAt() !== null && $revision === null) {
+			return $this->unpublish($page);
+		}
 		$revision ??= $this->revisions->head($page);
 		if ($revision === null) {
 			throw new NotFoundException('The page has no revision to publish yet');
@@ -59,6 +67,7 @@ class PublishService {
 		$page->setPublishedRevId($revision->getId());
 		$page->setPublishedAt($this->time->getTime());
 		$page->setPublishedBy($userId);
+		$page->setPublishedPath($page->getPath());
 		$page->setPublishedTitle($title);
 		$page->setPublishedFrontmatter($split['raw']);
 		$page->setPublishFlag($flag === null ? null : ($flag ? 1 : 0));
@@ -70,11 +79,47 @@ class PublishService {
 		$page->setPublishedRevId(null);
 		$page->setPublishedAt(null);
 		$page->setPublishedBy(null);
+		$page->setPublishedPath(null);
 		$page->setPublishedTitle(null);
 		$page->setPublishedFrontmatter(null);
 		$page->setPublishFlag(null);
 		$page->setPublishedManifest(null);
 		return $this->pages->update($page);
+	}
+
+	/**
+	 * Every page whose published state differs from its working state: new,
+	 * edited, moved or deleted. This is the Changes to publish list.
+	 *
+	 * @return list<array{page: Page, change: string}>
+	 */
+	public function pending(Wiki $wiki): array {
+		$out = [];
+		foreach ($this->pages->findByWiki($wiki->getId(), true) as $page) {
+			$change = $page->pendingChange();
+			if ($change !== null) {
+				$out[] = ['page' => $page, 'change' => $change];
+			}
+		}
+		usort($out, fn ($a, $b) => strcmp($a['page']->getPath(), $b['page']->getPath()));
+		return $out;
+	}
+
+	/**
+	 * Publishes several pending changes at once with one message.
+	 *
+	 * @param list<int> $pageIds
+	 * @return list<Page>
+	 */
+	public function publishMany(Wiki $wiki, array $pageIds, ?string $message, string $userId): array {
+		$wanted = array_fill_keys($pageIds, true);
+		$done = [];
+		foreach ($this->pages->findByWiki($wiki->getId(), true) as $page) {
+			if (isset($wanted[$page->getId()]) && $page->pendingChange() !== null) {
+				$done[] = $this->publish($wiki, $page, null, $message, $userId);
+			}
+		}
+		return $done;
 	}
 
 	/**
@@ -99,14 +144,33 @@ class PublishService {
 	 */
 	private function buildManifest(Wiki $wiki, string $pagePath, string $body): array {
 		$links = MarkdownRefs::links($body);
-		if ($links === []) {
+		$sources = self::dataSources(implode("\n", MarkdownRefs::baseBlocks($body)));
+		if ($links === [] && $sources === []) {
 			return [];
 		}
 		$resolver = new LinkResolver($this->index->files($wiki));
 		$root = $this->wikis->rootFolder($wiki);
 		$manifest = [];
+		$queue = [];
 		foreach ($links as $link) {
-			$path = $resolver->resolve($link['target'], $pagePath);
+			$queue[] = $link['target'];
+		}
+		foreach ($sources as $source) {
+			$queue[] = $source;
+		}
+		$hasBase = $sources !== [] || MarkdownRefs::baseBlocks($body) !== [];
+		foreach ($links as $link) {
+			$hasBase = $hasBase || str_ends_with(strtolower(MarkdownRefs::targetFile($link['target'])), '.base');
+		}
+		if ($hasBase) {
+			// Property files feed every base, so a page with a base pins them too.
+			foreach ($wiki->getSettingsArray()['propertyFiles'] as $file) {
+				$queue[] = (string)$file;
+			}
+		}
+		// A queue, because a .base file can name data files of its own.
+		for ($i = 0; $i < count($queue) && $i < 500; $i++) {
+			$path = $resolver->resolve($queue[$i], $pagePath);
 			if ($path === null || PathUtil::isMarkdown($path) || isset($manifest[$path])) {
 				continue;
 			}
@@ -115,15 +179,42 @@ class PublishService {
 				if (!$node instanceof File || $node->getSize() > self::MAX_ATTACHMENT_BYTES) {
 					continue;
 				}
+				$bytes = $node->getContent();
 				$manifest[$path] = [
-					'hash' => $this->blobs->put($node->getContent()),
+					'hash' => $this->blobs->put($bytes),
 					'size' => (int)$node->getSize(),
 					'mime' => $node->getMimetype(),
 				];
+				if (str_ends_with(strtolower($path), '.base')) {
+					foreach (self::dataSources($bytes) as $source) {
+						$queue[] = $source;
+					}
+				}
 			} catch (\Throwable $e) {
 				$this->logger->info('NextWiki skipped attachment ' . $path . ' while publishing: ' . $e->getMessage());
 			}
 		}
 		return $manifest;
 	}
+
+	/**
+	 * Data files named by `source:` keys in Bases YAML, without any
+	 * `#path.in.json` part.
+	 *
+	 * @return list<string>
+	 */
+	public static function dataSources(string $yaml): array {
+		if (preg_match_all('/^[ \t-]*source:[ \t]*["\']?([^"\'#\r\n]+?)(?:#[^"\'\r\n]*)?["\']?[ \t]*$/m', $yaml, $m) === false) {
+			return [];
+		}
+		$out = [];
+		foreach ($m[1] as $source) {
+			$source = trim($source);
+			if ($source !== '' && preg_match('/\.(csv|json)$/i', $source) === 1) {
+				$out[$source] = true;
+			}
+		}
+		return array_keys($out);
+	}
+
 }
