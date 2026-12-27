@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "20facad14d1572ce62a2841b6b9e22ea",
+    "content-hash": "3b172893e73fea6f555d1d1017c9f3bd",
     "packages": [],
     "packages-dev": [
         {
@@ -738,20 +738,20 @@
         },
         {
             "name": "nextcloud/ocp",
-            "version": "dev-stable33",
+            "version": "dev-stable32",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nextcloud-deps/ocp.git",
-                "reference": "39d7eba9b2814e130d02f88915ce5336d7217ed0"
+                "reference": "d1da08fcfa9ed95b0ab18718e7ada523f87a0881"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nextcloud-deps/ocp/zipball/39d7eba9b2814e130d02f88915ce5336d7217ed0",
-                "reference": "39d7eba9b2814e130d02f88915ce5336d7217ed0",
+                "url": "https://api.github.com/repos/nextcloud-deps/ocp/zipball/d1da08fcfa9ed95b0ab18718e7ada523f87a0881",
+                "reference": "d1da08fcfa9ed95b0ab18718e7ada523f87a0881",
                 "shasum": ""
             },
             "require": {
-                "php": "~8.2 || ~8.3 || ~8.4 || ~8.5",
+                "php": "~8.1 || ~8.2 || ~8.3 || ~8.4",
                 "psr/clock": "^1.0",
                 "psr/container": "^2.0.2",
                 "psr/event-dispatcher": "^1.0",
@@ -760,7 +760,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-stable33": "33.0.0-dev"
+                    "dev-stable32": "32.0.0-dev"
                 }
             },
             "notification-url": "https://packagist.org/downloads/",
@@ -780,9 +780,9 @@
             "description": "Composer package containing Nextcloud's public OCP API and the unstable NCU API",
             "support": {
                 "issues": "https://github.com/nextcloud-deps/ocp/issues",
-                "source": "https://github.com/nextcloud-deps/ocp/tree/stable33"
+                "source": "https://github.com/nextcloud-deps/ocp/tree/stable32"
             },
-            "time": "2026-12-15T17:30:34+00:00"
+            "time": "2026-12-01T12:53:19+00:00"
         },
         {
             "name": "nikic/php-parser",

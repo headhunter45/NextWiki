@@ -19,3 +19,6 @@ spl_autoload_register(function (string $class): void {
 		}
 	}
 });
+
+// IRootFolder extends an interface from Nextcloud's private OC namespace.
+require_once __DIR__ . '/stubs/oc_hooks_emitter.php';

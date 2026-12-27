@@ -2,9 +2,10 @@
 id: a1b17e3f-9ef8-4bf9-8df9-66c423a21356
 title: Source editor with live preview, autosave, save and publish
 type: feature
-status: planned
+status: in_progress
 size: large
 created_at: 2026-12-27T00:16:55.586573+00:00
+updated_at: 2026-12-27T20:46:56.315772+00:00
 parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude

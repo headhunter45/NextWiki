@@ -30,6 +30,8 @@ use OCP\AppFramework\Db\Entity;
  * @method string getPublishDefault()
  * @method void setPublishDefault(string $publishDefault)
  * @method int getCreatedAt()
+ * @method ?string getSettings()
+ * @method void setSettings(?string $settings)
  * @method void setCreatedAt(int $createdAt)
  */
 class Wiki extends Entity implements JsonSerializable {
@@ -45,6 +47,9 @@ class Wiki extends Entity implements JsonSerializable {
 	protected $publicSlug = null;
 	protected $publishDefault = self::PUBLISH_OPT_IN;
 	protected $createdAt = 0;
+	protected $settings = null;
+	/** Not stored: the current user's access level, set by WikiService. */
+	private ?string $access = null;
 
 	public function __construct() {
 		$this->addType('ownerId', 'string');
@@ -56,6 +61,47 @@ class Wiki extends Entity implements JsonSerializable {
 		$this->addType('publicSlug', 'string');
 		$this->addType('publishDefault', 'string');
 		$this->addType('createdAt', 'integer');
+		$this->addType('settings', 'string');
+	}
+
+	public function withAccess(string $access): self {
+		$this->access = $access;
+		return $this;
+	}
+
+	public function getAccess(): ?string {
+		return $this->access;
+	}
+
+	public function canEdit(): bool {
+		return $this->access === 'edit';
+	}
+
+	public const FOLDER_NOTES_BESIDE = 'beside';
+	public const FOLDER_NOTES_INSIDE = 'inside';
+
+	/**
+	 * Settings kept as JSON: folderNotes (beside or inside), exportFolder
+	 * (path of the static export folder), propertyFiles (data files that
+	 * add properties to other files).
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function getSettingsArray(): array {
+		$settings = json_decode($this->getSettings() ?? '{}', true);
+		$settings = is_array($settings) ? $settings : [];
+		return $settings + [
+			'folderNotes' => self::FOLDER_NOTES_BESIDE,
+			'exportFolder' => null,
+			'propertyFiles' => [],
+		];
+	}
+
+	/**
+	 * @param array<string, mixed> $settings
+	 */
+	public function setSettingsArray(array $settings): void {
+		$this->setSettings(json_encode($settings, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}');
 	}
 
 	public function isPublic(): bool {
@@ -72,6 +118,9 @@ class Wiki extends Entity implements JsonSerializable {
 			'publicSlug' => $this->getPublicSlug(),
 			'publishDefault' => $this->getPublishDefault(),
 			'createdAt' => $this->getCreatedAt(),
+			'settings' => $this->getSettingsArray(),
+			'access' => $this->access,
+			'canEdit' => $this->canEdit(),
 		];
 	}
 }
