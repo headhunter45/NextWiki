@@ -1,0 +1,264 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tom Hicks <headhunter3@gmail.com>
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<template>
+	<div class="nw-editor">
+		<div class="nw-editor-toolbar">
+			<h2>{{ t('nextwiki', 'Editing {title}', { title: detail.page.title }) }}</h2>
+			<span class="nw-muted nw-editor-state">{{ stateText }}</span>
+			<div class="nw-editor-buttons">
+				<NcButton :pressed="showPreview" @click="showPreview = !showPreview">
+					{{ showPreview ? t('nextwiki', 'Hide preview') : t('nextwiki', 'Show preview') }}
+				</NcButton>
+				<NcButton :disabled="saving" @click="close">
+					{{ t('nextwiki', 'Close') }}
+				</NcButton>
+				<NcButton :disabled="saving || !changedFromFile" @click="save()">
+					{{ t('nextwiki', 'Save') }}
+				</NcButton>
+				<NcButton variant="primary" :disabled="saving" @click="saveAndPublish">
+					{{ t('nextwiki', 'Save and publish') }}
+				</NcButton>
+			</div>
+		</div>
+
+		<NcNoteCard v-if="resumeDraft" type="info">
+			<p>{{ t('nextwiki', 'You have unsaved edits to this page from {when}.', { when: resumeWhen }) }}</p>
+			<div class="nw-note-actions">
+				<NcButton variant="primary" @click="useDraft">
+					{{ t('nextwiki', 'Continue those edits') }}
+				</NcButton>
+				<NcButton @click="discardDraft">
+					{{ t('nextwiki', 'Discard them') }}
+				</NcButton>
+			</div>
+		</NcNoteCard>
+		<NcNoteCard v-if="mergeNote" :type="mergeConflicts ? 'warning' : 'info'" :text="mergeNote" />
+		<NcNoteCard v-if="error" type="error" :text="error" />
+
+		<div class="nw-editor-panes" :class="{ 'with-preview': showPreview }">
+			<CodeEditor
+				v-model="content"
+				class="nw-editor-source"
+				:link-targets="linkTargets"
+				:on-file="uploadFile"
+				:placeholder-text="t('nextwiki', 'Write markdown here. Type [[ to link to another page.')"
+				@save="save()" />
+			<div v-if="showPreview" class="nw-editor-preview">
+				<MarkdownView :markdown="debouncedContent" :context="previewContext" :base-rows="baseRows" :load-base="loadBase" />
+			</div>
+		</div>
+
+		<PublishDialog
+			v-if="publishOpen"
+			:wiki-id="wikiId"
+			:path="detail.page.path"
+			@close="publishOpen = false"
+			@published="emit('published')" />
+	</div>
+</template>
+
+<script setup lang="ts">
+import { showError, showSuccess } from '@nextcloud/dialogs'
+import { t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ApiError, api, type Conflict, type PageDetail } from '../api.ts'
+import { appContext } from '../context.ts'
+import { threeWayMerge } from '../merge.ts'
+import { baseRows, state, updatePage } from '../store.ts'
+import { relative } from '../time.ts'
+import CodeEditor from './CodeEditor.vue'
+import MarkdownView from './MarkdownView.vue'
+import PublishDialog from './PublishDialog.vue'
+
+const props = defineProps<{ wikiId: number, detail: PageDetail }>()
+const emit = defineEmits<{ saved: [], published: [], close: [] }>()
+
+/** The file content this editing session started from (merge base). */
+const baseContent = ref(props.detail.working?.content ?? '')
+const etag = ref<string | null>(props.detail.working?.etag ?? null)
+const baseRevId = ref<number | null>(props.detail.head?.id ?? null)
+const content = ref(baseContent.value)
+const debouncedContent = ref(content.value)
+const saving = ref(false)
+const error = ref<string | null>(null)
+const mergeNote = ref<string | null>(null)
+const mergeConflicts = ref(0)
+const publishOpen = ref(false)
+const showPreview = ref(window.innerWidth > 900)
+const draftSavedAt = ref<number | null>(null)
+const resumeDraft = ref(!!props.detail.draft?.content && props.detail.draft.content !== baseContent.value)
+const resumeWhen = computed(() => (props.detail.draft ? relative(props.detail.draft.updatedAt) : ''))
+
+const changedFromFile = computed(() => content.value !== baseContent.value)
+const stateText = computed(() => {
+	if (saving.value) {
+		return t('nextwiki', 'Saving…')
+	}
+	if (!changedFromFile.value) {
+		return t('nextwiki', 'No unsaved changes')
+	}
+	if (draftSavedAt.value) {
+		return t('nextwiki', 'Your edits are kept privately until you save')
+	}
+	return t('nextwiki', 'Unsaved changes')
+})
+
+const previewContext = computed(() => appContext(props.wikiId, props.detail.page.path, 'working'))
+
+function linkTargets() {
+	const pages = state.current?.pages ?? []
+	const counts = new Map<string, number>()
+	for (const page of pages) {
+		counts.set(page.name.toLowerCase(), (counts.get(page.name.toLowerCase()) ?? 0) + 1)
+	}
+	return pages.map((page) => ({
+		label: (counts.get(page.name.toLowerCase()) ?? 0) > 1 ? page.path.replace(/\.md$/i, '') : page.name,
+		detail: page.title !== page.name ? page.title : page.path.includes('/') ? page.path.slice(0, page.path.lastIndexOf('/')) : undefined,
+	}))
+}
+
+async function uploadFile(file: File): Promise<string | null> {
+	try {
+		const uploaded = await api.upload(props.wikiId, file, props.detail.page.path)
+		if (state.current && !state.current.files.includes(uploaded.path)) {
+			state.current.files.push(uploaded.path)
+		}
+		const useMarkdown = state.current?.obsidian.useMarkdownLinks
+		const image = file.type.startsWith('image/')
+		if (useMarkdown) {
+			const url = uploaded.path.split('/').map(encodeURIComponent).join('/')
+			return `${image ? '!' : ''}[${uploaded.name}](${url})`
+		}
+		return `${image ? '!' : ''}[[${uploaded.name}]]`
+	} catch (e) {
+		showError(t('nextwiki', 'Could not upload {name}: {error}', { name: file.name, error: e instanceof Error ? e.message : String(e) }))
+		return null
+	}
+}
+
+function loadBase(path: string) {
+	return api.fileText(props.wikiId, path)
+}
+
+// Private autosave: the vault file only changes when the user saves.
+let draftTimer: ReturnType<typeof setTimeout> | undefined
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+watch(content, (value) => {
+	clearTimeout(previewTimer)
+	previewTimer = setTimeout(() => {
+		debouncedContent.value = value
+	}, 250)
+	if (resumeDraft.value) {
+		return
+	}
+	clearTimeout(draftTimer)
+	draftTimer = setTimeout(() => saveDraft(value), 2000)
+})
+
+async function saveDraft(value: string) {
+	if (value === baseContent.value) {
+		return
+	}
+	try {
+		await api.putDraft(props.wikiId, props.detail.page.path, value, baseRevId.value, etag.value)
+		draftSavedAt.value = Date.now()
+	} catch {
+		// Autosave is best effort; Save reports real errors.
+	}
+}
+
+function useDraft() {
+	const draft = props.detail.draft
+	if (!draft?.content) {
+		return
+	}
+	resumeDraft.value = false
+	// The draft may be based on an older file version; Save will detect that
+	// and merge, using the draft's base etag.
+	etag.value = draft.baseEtag ?? etag.value
+	content.value = draft.content
+}
+
+async function discardDraft() {
+	resumeDraft.value = false
+	await api.deleteDraft(props.wikiId, props.detail.page.path).catch(() => undefined)
+}
+
+async function save(message?: string): Promise<boolean> {
+	if (!changedFromFile.value && !mergeNote.value) {
+		return true
+	}
+	if (/^<{7} your version$/m.test(content.value)) {
+		error.value = t('nextwiki', 'Resolve the marked conflicts before saving.')
+		return false
+	}
+	saving.value = true
+	error.value = null
+	clearTimeout(draftTimer)
+	try {
+		const result = await api.savePage(props.wikiId, props.detail.page.path, content.value, etag.value, message)
+		baseContent.value = result.working.content
+		etag.value = result.working.etag
+		baseRevId.value = result.head?.id ?? baseRevId.value
+		mergeNote.value = null
+		mergeConflicts.value = 0
+		draftSavedAt.value = null
+		updatePage(result.page)
+		emit('saved')
+		return true
+	} catch (e) {
+		if (e instanceof ApiError && e.status === 409 && e.data.conflict) {
+			handleConflict(e.data.conflict as Conflict)
+		} else {
+			error.value = e instanceof Error ? e.message : String(e)
+		}
+		return false
+	} finally {
+		saving.value = false
+	}
+}
+
+function handleConflict(conflict: Conflict) {
+	const merged = threeWayMerge(baseContent.value, content.value, conflict.content)
+	baseContent.value = conflict.content
+	etag.value = conflict.etag
+	baseRevId.value = conflict.revisionId
+	content.value = merged.text
+	mergeConflicts.value = merged.conflicts
+	mergeNote.value = merged.conflicts
+		? t('nextwiki', 'Someone saved this page while you were editing. Both versions are combined below; {count} places where you both changed the same lines are marked with <<<<<<< and >>>>>>>. Pick what to keep there, then save again.', { count: merged.conflicts })
+		: t('nextwiki', 'Someone saved this page while you were editing. Their changes are combined with yours below. Check the result, then save again.')
+}
+
+async function saveAndPublish() {
+	if (await save()) {
+		publishOpen.value = true
+	}
+}
+
+async function close() {
+	clearTimeout(draftTimer)
+	if (changedFromFile.value && !resumeDraft.value) {
+		await saveDraft(content.value)
+		showSuccess(t('nextwiki', 'Your unsaved edits are kept. They are offered again the next time you edit this page.'))
+	}
+	emit('close')
+}
+
+function beforeUnload(event: BeforeUnloadEvent) {
+	if (changedFromFile.value && !draftSavedAt.value) {
+		event.preventDefault()
+	}
+}
+
+onMounted(() => window.addEventListener('beforeunload', beforeUnload))
+onBeforeUnmount(() => {
+	window.removeEventListener('beforeunload', beforeUnload)
+	clearTimeout(draftTimer)
+	clearTimeout(previewTimer)
+})
+</script>

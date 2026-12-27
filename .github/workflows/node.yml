@@ -20,5 +20,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npx vue-tsc --noEmit -p tsconfig.json
+      - run: npm run build
       - run: npm test

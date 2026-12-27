@@ -9,7 +9,36 @@ Each wiki is a plain Obsidian vault folder in Nextcloud Files. The app adds what
 - **Obsidian compatibility**: wikilinks, embeds, callouts, properties, tags and Bases (`.base` files), plus a plugin interface for custom directives.
 - **Public read-only pages** rendered from published revisions only.
 
-Status: design phase. See [docs/design.md](docs/design.md) for the design and MVP scope.
+Status: MVP in progress, not yet tested on a live server. See [docs/design.md](docs/design.md) for the design and MVP scope.
+
+## Development
+
+Requirements: Nextcloud 33 to 35, PHP 8.2 or later, Node 22.
+
+```sh
+# in your Nextcloud apps (or apps-extra) folder
+git clone https://github.com/headhunter45/NextWiki.git nextwiki
+cd nextwiki
+composer install
+npm ci
+npm run build        # or: npm run dev, to rebuild on change
+php ../../occ app:enable nextwiki
+```
+
+Checks:
+
+```sh
+composer run test:unit   # PHPUnit
+composer run psalm       # static analysis against the OCP API
+npm test                 # Vitest: renderer, Bases, merge, page tree
+npx vue-tsc --noEmit     # type check
+```
+
+Code layout:
+
+- `lib/`: the PHP backend (file listener, revision store, index, API)
+- `src/render/`: the markdown renderer and Bases engine, shared by every view
+- `src/`: the Vue 3 web UI
 
 ## Task tracking
 
