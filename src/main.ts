@@ -38,4 +38,5 @@ const router = createRouter({
 })
 
 exposePluginApi()
+console.info(`NextWiki ${__NEXTWIKI_BUILD__}`)
 loadPlugins().finally(() => createApp(App).use(router).mount('#nextwiki'))

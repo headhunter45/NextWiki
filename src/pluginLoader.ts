@@ -27,6 +27,12 @@ export interface PluginLoadReport {
 }
 
 const report: PluginLoadReport[] = []
+let listFailed = false
+
+/** Whether asking the server for the plugin list failed. */
+export function pluginListFailed(): boolean {
+	return listFailed
+}
 
 /** What happened to each installed plugin, for the wiki settings. */
 export function pluginLoadReport(): PluginLoadReport[] {
@@ -49,6 +55,7 @@ export async function loadPlugins(timeoutMs = 4000): Promise<void> {
 		const response = await axios.get<{ plugins: InstalledPlugin[] }>(generateUrl('/apps/nextwiki/api/plugins'))
 		plugins = response.data.plugins
 	} catch (e) {
+		listFailed = true
 		console.warn('NextWiki: could not list plugins', e)
 		return
 	}

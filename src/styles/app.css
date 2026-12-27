@@ -154,3 +154,18 @@
 .nw-plugin-header {
 	margin-bottom: 12px;
 }
+
+.nw-nav-settings-heading {
+	font-size: 14px;
+	font-weight: 600;
+	margin: 0 0 4px;
+}
+.nw-plugin-list {
+	margin: 0 0 8px;
+	padding-inline-start: 16px;
+	list-style: disc;
+}
+.nw-build {
+	font-size: 12px;
+	margin-top: 8px;
+}

@@ -8,3 +8,6 @@ declare module '*.vue' {
 	const component: DefineComponent<object, object, unknown>
 	export default component
 }
+
+/** Commit and time of the build, set in vite.config.ts. */
+declare const __NEXTWIKI_BUILD__: string

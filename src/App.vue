@@ -50,6 +50,22 @@
 					</template>
 				</NcAppNavigationItem>
 			</template>
+			<template #footer>
+				<NcAppNavigationSettings :name="t('nextwiki', 'NextWiki settings')">
+					<h3 class="nw-nav-settings-heading">
+						{{ t('nextwiki', 'Installed plugins') }}
+					</h3>
+					<PluginStatusList />
+					<p v-if="state.current && canEdit">
+						<NcButton variant="tertiary" @click="settingsOpen = true">
+							{{ t('nextwiki', 'Settings for {wiki}', { wiki: state.current.wiki.title }) }}
+						</NcButton>
+					</p>
+					<p class="nw-muted nw-build">
+						{{ t('nextwiki', 'Build {build}', { build: buildStamp }) }}
+					</p>
+				</NcAppNavigationSettings>
+			</template>
 		</NcAppNavigation>
 		<NcAppContent>
 			<RouterView />
@@ -66,6 +82,8 @@ import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
+import NcAppNavigationSettings from '@nextcloud/vue/components/NcAppNavigationSettings'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -76,12 +94,14 @@ import FilePlusIcon from 'vue-material-design-icons/FilePlus.vue'
 import PublishIcon from 'vue-material-design-icons/Publish.vue'
 import NewPageDialog from './components/NewPageDialog.vue'
 import PageTree from './components/PageTree.vue'
+import PluginStatusList from './components/PluginStatusList.vue'
 import WikiSettings from './components/WikiSettings.vue'
 import { canEdit, loadWikis, openWiki, state, visiblePages } from './store.ts'
 
 const route = useRoute()
 const newPageOpen = ref(false)
 const settingsOpen = ref(false)
+const buildStamp = __NEXTWIKI_BUILD__
 
 const pendingLabel = computed(() => {
 	const count = (state.current?.pages ?? []).filter((p) => p.pendingChange !== null).length

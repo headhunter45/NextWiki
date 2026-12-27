@@ -14,8 +14,9 @@ use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFolder;
 
 /**
- * Plugins the server admin installed with occ. Each plugin is a script and an
- * optional stylesheet kept in the app's data folder, never in a wiki, so only
+ * Plugins the server admin installed with occ. Each plugin is a script, an
+ * optional stylesheet and a manifest, kept as <id>.js, <id>.css and <id>.json
+ * in the app's data folder, never in a wiki, so only
  * code an admin chose runs in the wiki. The browser loads each script with a
  * subresource integrity hash, so it runs only the exact file the admin
  * installed.
@@ -40,13 +41,15 @@ class PluginStore {
 			return [];
 		}
 		$plugins = [];
-		foreach ($root->getDirectoryListing() as $folder) {
-			try {
-				$manifest = $this->manifest($root->getFolder($folder->getName()));
-			} catch (NotFoundException) {
+		// App data folders list files only, so each plugin is a set of flat
+		// files: <id>.js, <id>.css and <id>.json (its manifest).
+		foreach ($root->getDirectoryListing() as $file) {
+			$name = $file->getName();
+			if (!str_ends_with($name, '.json')) {
 				continue;
 			}
-			if ($manifest !== null) {
+			$manifest = self::parseManifest($file->getContent());
+			if ($manifest !== null && $root->fileExists($manifest['id'] . '.js')) {
 				$plugins[] = $manifest;
 			}
 		}
@@ -65,16 +68,12 @@ class PluginStore {
 			throw new \InvalidArgumentException('The plugin script is empty or larger than 20 MB');
 		}
 		$root = $this->root(true);
-		try {
-			$folder = $root->getFolder($id);
-		} catch (NotFoundException) {
-			$folder = $root->newFolder($id);
-		}
-		$this->write($folder, 'plugin.js', $script);
+		$this->removeOldLayout($root, $id);
+		$this->write($root, $id . '.js', $script);
 		if ($style !== null && $style !== '') {
-			$this->write($folder, 'plugin.css', $style);
-		} elseif ($folder->fileExists('plugin.css')) {
-			$folder->getFile('plugin.css')->delete();
+			$this->write($root, $id . '.css', $style);
+		} elseif ($root->fileExists($id . '.css')) {
+			$root->getFile($id . '.css')->delete();
 		}
 		$manifest = [
 			'id' => $id,
@@ -85,7 +84,7 @@ class PluginStore {
 			'hasStyle' => $style !== null && $style !== '',
 			'installedAt' => time(),
 		];
-		$this->write($folder, 'manifest.json', json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+		$this->write($root, $id . '.json', json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
 		return $manifest;
 	}
 
@@ -94,11 +93,18 @@ class PluginStore {
 			return false;
 		}
 		try {
-			$this->root(false)->getFolder($id)->delete();
-			return true;
+			$root = $this->root(false);
 		} catch (NotFoundException) {
 			return false;
 		}
+		$found = $this->removeOldLayout($root, $id);
+		foreach (['js', 'css', 'json'] as $ext) {
+			if ($root->fileExists($id . '.' . $ext)) {
+				$root->getFile($id . '.' . $ext)->delete();
+				$found = true;
+			}
+		}
+		return $found;
 	}
 
 	/**
@@ -110,7 +116,7 @@ class PluginStore {
 		if (!preg_match(self::ID_PATTERN, $id) || !in_array($kind, ['js', 'css'], true)) {
 			throw new NotFoundException('No such plugin file');
 		}
-		return $this->root(false)->getFolder($id)->getFile('plugin.' . $kind)->getContent();
+		return $this->root(false)->getFile($id . '.' . $kind)->getContent();
 	}
 
 	/** The value for a script tag's integrity attribute. */
@@ -121,12 +127,9 @@ class PluginStore {
 	/**
 	 * @return array{id: string, name: string, version: string, sha256: string, integrity: string, hasStyle: bool, installedAt: int}|null
 	 */
-	private function manifest(ISimpleFolder $folder): ?array {
-		if (!$folder->fileExists('manifest.json')) {
-			return null;
-		}
-		$data = json_decode($folder->getFile('manifest.json')->getContent(), true);
-		if (!is_array($data) || !is_string($data['id'] ?? null) || !is_string($data['integrity'] ?? null)) {
+	public static function parseManifest(string $json): ?array {
+		$data = json_decode($json, true);
+		if (!is_array($data) || !is_string($data['id'] ?? null) || !preg_match(self::ID_PATTERN, $data['id']) || !is_string($data['integrity'] ?? null)) {
 			return null;
 		}
 		return [
@@ -138,6 +141,16 @@ class PluginStore {
 			'hasStyle' => ($data['hasStyle'] ?? false) === true,
 			'installedAt' => is_int($data['installedAt'] ?? null) ? $data['installedAt'] : 0,
 		];
+	}
+
+	/** Deletes a plugin folder left by the first version of this store, which listings could not see. */
+	private function removeOldLayout(ISimpleFolder $root, string $id): bool {
+		try {
+			$root->getFolder($id)->delete();
+			return true;
+		} catch (NotFoundException) {
+			return false;
+		}
 	}
 
 	/**

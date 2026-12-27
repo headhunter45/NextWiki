@@ -27,4 +27,12 @@ class PluginStoreTest extends TestCase {
 			$this->assertSame(0, preg_match(PluginStore::ID_PATTERN, $id), $id);
 		}
 	}
+
+	public function testManifests(): void {
+		$manifest = PluginStore::parseManifest('{"id":"plan-b-extensions","name":"Plan B","version":"0.1.0","sha256":"ab","integrity":"sha384-x","hasStyle":true,"installedAt":5}');
+		$this->assertSame('plan-b-extensions', $manifest['id'] ?? null);
+		$this->assertTrue($manifest['hasStyle'] ?? false);
+		$this->assertNull(PluginStore::parseManifest('{"id":"../evil","integrity":"sha384-x"}'));
+		$this->assertNull(PluginStore::parseManifest('not json'));
+	}
 }

@@ -31,15 +31,7 @@
 			</p>
 
 			<h3>{{ t('nextwiki', 'Installed plugins') }}</h3>
-			<p v-if="!plugins.length" class="nw-muted">
-				{{ t('nextwiki', 'No plugins are installed. The server admin installs them with occ nextwiki:plugin:install.') }}
-			</p>
-			<ul v-else class="nw-plugin-list">
-				<li v-for="plugin in plugins" :key="plugin.id">
-					<strong>{{ plugin.name }}</strong> <span class="nw-muted">{{ plugin.version }}</span>:
-					{{ pluginStatus(plugin) }}
-				</li>
-			</ul>
+			<PluginStatusList />
 
 			<h3>{{ t('nextwiki', 'Plugin scripts') }}</h3>
 			<p class="nw-muted">
@@ -141,24 +133,11 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, type Wiki } from '../api.ts'
-import { type PluginLoadReport, pluginLoadReport } from '../pluginLoader.ts'
+import PluginStatusList from './PluginStatusList.vue'
 import { loadWikis, openWiki, state } from '../store.ts'
 
 const props = defineProps<{ wiki: Wiki }>()
 
-const plugins = pluginLoadReport()
-
-function pluginStatus(plugin: PluginLoadReport): string {
-	if (plugin.state === 'failed') {
-		return t('nextwiki', 'the browser refused to load it. The browser console says why.')
-	}
-	if (plugin.state === 'slow') {
-		return t('nextwiki', 'still loading, or it took too long.')
-	}
-	return plugin.registered
-		? t('nextwiki', 'running.')
-		: t('nextwiki', 'loaded, but it did not register with the wiki. The browser console may show an error from it.')
-}
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 
