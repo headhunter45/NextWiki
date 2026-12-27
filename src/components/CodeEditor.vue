@@ -10,14 +10,14 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { bracketMatching, syntaxHighlighting } from '@codemirror/language'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { linkCompletion, linkHover, type LinkSources } from '../editor/links.ts'
 import { livePreview, setLivePreview } from '../editor/livePreview.ts'
-import { nextcloudEditorTheme } from '../editor/theme.ts'
+import { nextcloudEditorTheme, nextcloudHighlightStyle } from '../editor/theme.ts'
 
 const props = defineProps<{
 	modelValue: string
@@ -67,7 +67,7 @@ onMounted(() => {
 				bracketMatching(),
 				closeBrackets(),
 				highlightSelectionMatches(),
-				syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+				syntaxHighlighting(nextcloudHighlightStyle),
 				markdown({ base: markdownLanguage }),
 				livePreview({ resolve: (target) => props.links.resolve(target), fileUrl: (path) => props.fileUrl(path) }),
 				autocompletion({ override: [linkCompletion(props.links)] }),
