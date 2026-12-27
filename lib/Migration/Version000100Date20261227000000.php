@@ -36,9 +36,11 @@ class Version000100Date20261227000000 extends SimpleMigrationStep {
 			$table->addColumn('public_enabled', Types::SMALLINT, ['notnull' => true, 'default' => 0]);
 			$table->addColumn('public_slug', Types::STRING, ['notnull' => false, 'length' => 64]);
 			$table->addColumn('publish_default', Types::STRING, ['notnull' => true, 'length' => 16, 'default' => 'opt-in']);
+			$table->addColumn('settings', Types::TEXT, ['notnull' => false]);
 			$table->addColumn('created_at', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 			$table->setPrimaryKey(['id']);
 			$table->addIndex(['owner_id'], 'nw_wikis_owner');
+			$table->addIndex(['root_file_id'], 'nw_wikis_root');
 			$table->addUniqueIndex(['public_slug'], 'nw_wikis_slug');
 		}
 
@@ -60,6 +62,7 @@ class Version000100Date20261227000000 extends SimpleMigrationStep {
 			$table->addColumn('published_rev_id', Types::BIGINT, ['notnull' => false, 'unsigned' => true]);
 			$table->addColumn('published_at', Types::BIGINT, ['notnull' => false, 'unsigned' => true]);
 			$table->addColumn('published_by', Types::STRING, ['notnull' => false, 'length' => 64]);
+			$table->addColumn('published_path', Types::STRING, ['notnull' => false, 'length' => 4000]);
 			$table->addColumn('published_title', Types::STRING, ['notnull' => false, 'length' => 255]);
 			$table->addColumn('published_frontmatter', Types::TEXT, ['notnull' => false]);
 			$table->addColumn('publish_flag', Types::SMALLINT, ['notnull' => false]);

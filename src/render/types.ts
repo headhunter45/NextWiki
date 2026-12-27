@@ -6,6 +6,18 @@
 import type { DirectiveRegistry } from './directives.ts'
 
 /**
+ * A plugin that draws whole blocks itself, the way Obsidian post-processors
+ * do. For every top-level block whose markdown it claims, the renderer leaves
+ * an empty `div.nw-plugin-section` carrying the block's source and line range;
+ * the web UI mounts the plugin there. Claimed blocks skip the built-in
+ * directive handlers, so a plugin's directive names win over them.
+ */
+export interface SectionPlugin {
+	id: string
+	claims(markdown: string): boolean
+}
+
+/**
  * What the renderer needs to know about the wiki around the page. The web UI,
  * public pages and static export each supply their own, which is how the same
  * renderer can show drafts to editors and only published pages to visitors.
@@ -31,6 +43,8 @@ export interface RenderContext {
 	tagHref?(tag: string): string
 	/** Code-block and `:::directive` handlers. Defaults to the built-ins. */
 	directives?: DirectiveRegistry
+	/** Plugins that draw whole blocks (see SectionPlugin). */
+	sectionPlugins?: SectionPlugin[]
 	/** Depth limit for nested transclusion (default 3). */
 	maxEmbedDepth?: number
 }

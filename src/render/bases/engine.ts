@@ -35,9 +35,13 @@ export interface ViewSpec {
 	sort?: Array<{ property: string, direction?: string }>
 	groupBy?: { property: string, direction?: string }
 	summaries?: Record<string, string>
+	/** Cards view: the property that holds each card's image. */
+	image?: string
 }
 
 export interface BaseSpec {
+	/** A CSV or JSON data file to list instead of notes (NextWiki extension). */
+	source?: string
 	filters?: FilterSpec
 	formulas?: Record<string, string>
 	properties?: Record<string, { displayName?: string }>
@@ -81,7 +85,7 @@ export interface BaseResult {
 	errors: string[]
 }
 
-export const SUPPORTED_VIEW_TYPES = ['table']
+export const SUPPORTED_VIEW_TYPES = ['table', 'cards']
 
 export function parseBase(source: string): BaseSpec {
 	const parsed = parseYaml(source)
@@ -204,6 +208,8 @@ export interface EvaluateOptions {
 	/** The note that embeds the base, for `this`. */
 	thisPath?: string
 	now?: Date
+	/** Columns to show when the view lists none (data files: their fields). */
+	defaultOrder?: string[]
 }
 
 export function evaluateBase(spec: BaseSpec, inputRows: BaseRow[], options: EvaluateOptions = {}): BaseResult {
@@ -234,7 +240,7 @@ export function evaluateBase(spec: BaseSpec, inputRows: BaseRow[], options: Eval
 		.filter(({ scope }) => matches(spec.filters, scope, errors) && matches(view.filters, scope, errors))
 
 	// Columns.
-	const order = (Array.isArray(view.order) && view.order.length ? view.order : ['file.name']).map(String)
+	const order = (Array.isArray(view.order) && view.order.length ? view.order : (options.defaultOrder?.length ? options.defaultOrder : ['file.name'])).map(String)
 	const columns: Column[] = order.map((raw) => {
 		const id = normalizeProperty(raw)
 		const configured = spec.properties?.[raw]?.displayName ?? spec.properties?.[id]?.displayName
@@ -333,3 +339,4 @@ export function evaluateBase(spec: BaseSpec, inputRows: BaseRow[], options: Eval
 }
 
 export type { BaseRow } from './evaluate.ts'
+export * from './data.ts'

@@ -43,6 +43,8 @@ class Revision extends Entity implements JsonSerializable {
 	public const SOURCE_IMPORT = 'import';
 	/** An older revision written back. */
 	public const SOURCE_RESTORE = 'restore';
+	/** A plugin changed properties through the property API. */
+	public const SOURCE_PLUGIN = 'plugin';
 
 	protected $pageId = 0;
 	protected $parentId = null;

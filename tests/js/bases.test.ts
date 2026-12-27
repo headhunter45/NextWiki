@@ -104,7 +104,7 @@ views:
         direction: DESC
     summaries:
       priority: Sum
-  - type: cards
+  - type: list
     name: By status
     order: [file.name]
     groupBy:

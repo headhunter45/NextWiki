@@ -31,6 +31,8 @@ export const ID_PREFIX = 'user-content-'
 export interface ObsidianOptions {
 	ctx: RenderContext
 	tokens: WikiToken[]
+	/** The preprocessed markdown the tree was parsed from (for plugin sections). */
+	markdown?: string
 	depth: number
 	resolver: LinkResolver
 	/** Parses and transforms another note (for transclusion). */
@@ -118,12 +120,17 @@ function replaceText(tree: Root, pattern: RegExp, make: (match: RegExpExecArray)
 }
 
 export function remarkObsidian(options: ObsidianOptions) {
-	const { ctx, tokens, depth, resolver } = options
+	const { ctx, tokens, depth, resolver, markdown } = options
 	const directives = ctx.directives ?? defaultDirectives()
 	const maxDepth = ctx.maxEmbedDepth ?? 3
 
 	return async function transform(tree: Root): Promise<void> {
 		const pending: Array<Promise<void>> = []
+
+		// 0. Blocks that a plugin draws itself.
+		if (ctx.sectionPlugins?.length && markdown !== undefined) {
+			claimSections(tree, markdown, tokens, ctx)
+		}
 
 		// 1. Wikilinks and embeds.
 		replaceText(tree, TOKEN_PATTERN, (match) => {
@@ -493,6 +500,38 @@ function applyBlockIds(tree: Root): void {
 function setId(node: Nodes, id: string): void {
 	const data = (node.data ??= {}) as { hProperties?: Record<string, unknown> }
 	data.hProperties = { ...(data.hProperties ?? {}), id: `block-${id}` }
+}
+
+/** Restores `[[...]]` and `![[...]]` where the preprocessor left tokens. */
+export function restoreTokens(markdown: string, tokens: WikiToken[]): string {
+	return markdown.replace(TOKEN_PATTERN, (whole, index: string) => {
+		const token = tokens[Number(index)]
+		return token ? `${token.embed ? '!' : ''}[[${token.raw}]]` : whole
+	})
+}
+
+function claimSections(tree: Root, markdown: string, tokens: WikiToken[], ctx: RenderContext): void {
+	tree.children = tree.children.map((node) => {
+		const start = node.position?.start
+		const end = node.position?.end
+		if (node.type === 'yaml' || start?.offset === undefined || end?.offset === undefined) {
+			return node
+		}
+		const source = restoreTokens(markdown.slice(start.offset, end.offset), tokens)
+		const plugin = ctx.sectionPlugins?.find((p) => p.claims(source))
+		if (!plugin) {
+			return node
+		}
+		const attrs = [
+			['class', 'nw-plugin-section'],
+			['data-plugin', plugin.id],
+			['data-path', ctx.path],
+			['data-line-start', String(start.line - 1)],
+			['data-line-end', String(end.line - 1)],
+			['data-source', encodeURIComponent(source)],
+		].map(([k, v]) => `${k}="${escapeHtml(v)}"`).join(' ')
+		return { type: 'html', value: `<div ${attrs}></div>` } as Nodes as typeof node
+	})
 }
 
 function applyDirectives(tree: Root, directives: DirectiveRegistry): void {

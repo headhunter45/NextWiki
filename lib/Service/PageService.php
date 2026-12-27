@@ -15,6 +15,7 @@ use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\PageMapper;
 use OCA\NextWiki\Db\Revision;
 use OCA\NextWiki\Db\Wiki;
+use OCA\NextWiki\Util\FrontmatterEditor;
 use OCA\NextWiki\Util\PathUtil;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
@@ -63,8 +64,8 @@ class PageService {
 	/**
 	 * @throws NotFoundException
 	 */
-	public function file(Wiki $wiki, Page $page): File {
-		$root = $this->wikis->rootFolder($wiki);
+	public function file(Wiki $wiki, Page $page, ?string $userId = null): File {
+		$root = $this->wikis->rootFolder($wiki, $userId);
 		$node = $root->getFirstNodeById($page->getFileId());
 		if (!$node instanceof File) {
 			try {
@@ -82,8 +83,8 @@ class PageService {
 	/**
 	 * @return array{content: string, etag: string}
 	 */
-	public function working(Wiki $wiki, Page $page): array {
-		$file = $this->file($wiki, $page);
+	public function working(Wiki $wiki, Page $page, ?string $userId = null): array {
+		$file = $this->file($wiki, $page, $userId);
 		return ['content' => $file->getContent(), 'etag' => $file->getEtag()];
 	}
 
@@ -95,7 +96,7 @@ class PageService {
 	 * @throws ConflictException
 	 */
 	public function save(Wiki $wiki, Page $page, string $content, ?string $baseEtag, string $userId, ?string $message = null, string $source = Revision::SOURCE_WEB): Page {
-		$file = $this->file($wiki, $page);
+		$file = $this->file($wiki, $page, $userId);
 		if ($baseEtag !== null && $baseEtag !== '' && $file->getEtag() !== $baseEtag) {
 			$current = $file->getContent();
 			if ($current !== $content) {
@@ -124,7 +125,7 @@ class PageService {
 		if (PathUtil::isIgnored($path)) {
 			throw new \InvalidArgumentException('Hidden folders and file names starting with a dot are not part of the wiki');
 		}
-		$root = $this->wikis->rootFolder($wiki);
+		$root = $this->wikis->rootFolder($wiki, $userId);
 		if ($root->nodeExists($path)) {
 			throw new \InvalidArgumentException('A page with that name already exists');
 		}
@@ -138,6 +139,28 @@ class PageService {
 		}
 		$file = WriteContext::run(Revision::SOURCE_WEB, 'Created page', fn () => $parent->newFile(basename($path), $content));
 		return $this->index->upsert($wiki, $file, $path, $userId, Revision::SOURCE_WEB, 'Created page');
+	}
+
+	/**
+	 * Changes properties in the page's frontmatter for a plugin, touching only
+	 * the given keys. The change lands in the working copy like any other
+	 * edit and reaches readers at the next publish.
+	 *
+	 * @param array<string, mixed> $patch key => value; null removes the key
+	 */
+	public function setProperties(Wiki $wiki, Page $page, array $patch, string $userId, ?string $message = null): Page {
+		foreach (array_keys($patch) as $key) {
+			if (!is_string($key) || trim($key) === '' || strlen($key) > 200 || preg_match('/[\r\n]/', $key) === 1) {
+				throw new \InvalidArgumentException('Property names must be short single-line text');
+			}
+		}
+		$file = $this->file($wiki, $page, $userId);
+		$current = $file->getContent();
+		$updated = FrontmatterEditor::apply($current, $patch);
+		if ($updated === $current) {
+			return $page;
+		}
+		return $this->save($wiki, $page, $updated, $file->getEtag(), $userId, $message ?? 'Changed properties', Revision::SOURCE_PLUGIN);
 	}
 
 	public function restore(Wiki $wiki, Page $page, Revision $revision, string $userId): Page {

@@ -2,10 +2,11 @@
 id: af268555-632e-43c4-b573-bd45204ee075
 title: Static site export
 type: feature
-status: triage
+status: planned
 size: large
 created_at: 2026-12-27T00:16:57.950876+00:00
-parent: 0d5f793f-d5de-40c8-89b2-f4e45826477a
+updated_at: 2026-12-27T20:46:58.116688+00:00
+parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude
   email: noreply@anthropic.com
@@ -29,4 +30,4 @@ Describe the user-facing feature or enhancement.
 Architecture decisions and technical implementation details.
 
 ## Overview
-Write a folder of HTML, CSS and assets into Files using the shared renderer.
+Export public pages, attachments, sitemap, search index and sortable JSON Bases tables into a folder outside the wiki.

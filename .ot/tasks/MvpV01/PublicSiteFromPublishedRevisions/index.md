@@ -1,10 +1,11 @@
 ---
 id: b2d9d3e9-3809-4435-b9be-5890fd9fd9e9
-title: Public site from published revisions
+title: Live public site (optional preview, off by default)
 type: feature
-status: planned
+status: in_progress
 size: medium
 created_at: 2026-12-27T00:16:55.762732+00:00
+updated_at: 2026-12-27T20:46:58.342446+00:00
 parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude
