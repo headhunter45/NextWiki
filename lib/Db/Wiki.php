@@ -83,7 +83,8 @@ class Wiki extends Entity implements JsonSerializable {
 	/**
 	 * Settings kept as JSON: folderNotes (beside or inside), exportFolder
 	 * (path of the static export folder), propertyFiles (data files that
-	 * add properties to other files).
+	 * add properties to other files), approvedScripts (path => SHA-256 of
+	 * the script version an editor approved).
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -94,6 +95,7 @@ class Wiki extends Entity implements JsonSerializable {
 			'folderNotes' => self::FOLDER_NOTES_BESIDE,
 			'exportFolder' => null,
 			'propertyFiles' => [],
+			'approvedScripts' => [],
 		];
 	}
 

@@ -12,6 +12,7 @@ namespace OCA\NextWiki\Controller;
 use OCA\NextWiki\AppInfo\Application;
 use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\Wiki;
+use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\ConflictException;
 use OCA\NextWiki\Service\ForbiddenException;
 use OCA\NextWiki\Service\IndexService;
@@ -47,6 +48,7 @@ class ApiController extends Controller {
 		private PageService $pages,
 		private RevisionService $revisions,
 		private PublishService $publisher,
+		private BlobStore $blobs,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -378,6 +380,83 @@ class ApiController extends Controller {
 		} catch (\Throwable $e) {
 			return $this->error($e);
 		}
+	}
+
+	/**
+	 * An attachment exactly as it was when the page was published, from the
+	 * page's attachment manifest. Readers of the published page see these
+	 * bytes even if the file in the vault changed since.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/published-file')]
+	public function publishedFile(int $wikiId, string $page, string $path): Response {
+		try {
+			$wiki = $this->wiki($wikiId);
+			$entry = $this->pages->findIncludingDeleted($wiki, $page);
+			$manifest = json_decode($entry->getPublishedManifest() ?? '{}', true);
+			$item = is_array($manifest) ? ($manifest[PathUtil::normalize($path)] ?? null) : null;
+			if (!is_array($item) || !is_string($item['hash'] ?? null)) {
+				throw new NotFoundException('File not found');
+			}
+			$bytes = $this->blobs->get($item['hash']);
+			$handle = fopen('php://temp', 'r+b');
+			if ($handle === false) {
+				throw new \RuntimeException('Could not buffer the file');
+			}
+			fwrite($handle, $bytes);
+			rewind($handle);
+			return $this->stream($handle, (string)($item['mime'] ?? 'application/octet-stream'), basename($path), strlen($bytes), $item['hash']);
+		} catch (\Throwable $e) {
+			return $this->error($e);
+		}
+	}
+
+	/**
+	 * A script from the wiki folder (such as a plugin's custom directives),
+	 * returned only when an editor approved this exact version. A changed
+	 * file stays off until someone approves it again.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/script')]
+	public function script(int $wikiId, string $path): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path) {
+			$wiki = $this->wiki($wikiId);
+			$path = PathUtil::normalize($path);
+			$node = $this->wikis->rootFolder($wiki, $this->uid())->get($path);
+			if (!$node instanceof File) {
+				throw new NotFoundException('Script not found');
+			}
+			$content = $node->getContent();
+			$hash = hash('sha256', $content);
+			$approved = $wiki->getSettingsArray()['approvedScripts'][$path] ?? null;
+			return [
+				'path' => $path,
+				'hash' => $hash,
+				'approved' => $approved === $hash,
+				'content' => $approved === $hash ? $content : null,
+			];
+		});
+	}
+
+	/**
+	 * Approves the current version of a script in the wiki folder.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/script/approve')]
+	public function approveScript(int $wikiId, string $path, string $hash): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $hash) {
+			$wiki = $this->editable($wikiId);
+			$path = PathUtil::normalize($path);
+			$node = $this->wikis->rootFolder($wiki, $this->uid())->get($path);
+			if (!$node instanceof File) {
+				throw new NotFoundException('Script not found');
+			}
+			if (hash('sha256', $node->getContent()) !== $hash) {
+				throw new \InvalidArgumentException('The script changed since you looked at it; review it again');
+			}
+			return ['wiki' => $this->wikis->approveScript($wiki, $path, $hash)];
+		});
 	}
 
 	/**
