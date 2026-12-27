@@ -8,10 +8,11 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
+import { frontmatterSyntax } from '../../src/editor/frontmatterSyntax.ts'
 import { buildDecorations } from '../../src/editor/livePreview.ts'
 
 function decorate(doc: string, cursor: number) {
-	const state = EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage })], selection: EditorSelection.cursor(cursor) })
+	const state = EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage, extensions: [frontmatterSyntax] })], selection: EditorSelection.cursor(cursor) })
 	ensureSyntaxTree(state, doc.length, 5000)
 	const view = { state, visibleRanges: [{ from: 0, to: doc.length }] } as unknown as EditorView
 	const set = buildDecorations(view, { resolve: (t) => (t === 'Known' ? 'Known.md' : t === 'pic.png' ? 'pic.png' : null), fileUrl: (p) => `/f/${p}` })
@@ -48,5 +49,12 @@ describe('live preview', () => {
 		const links = out.filter((d) => d.cls === 'cm-nw-link')
 		expect(links).toHaveLength(1)
 		expect(doc.slice(links[0].from, links[0].to)).toBe('site')
+	})
+
+	it('leaves frontmatter as plain text instead of a heading', () => {
+		const doc = '---\nstate:\n  variables:\n    met: true\n---\n\nText\n'
+		const out = decorate(doc, doc.length)
+		expect(out.some((d) => d.cls?.startsWith('cm-nw-h'))).toBe(false)
+		expect(out.filter((d) => d.from < 40 && !d.cls && !d.widget)).toHaveLength(0)
 	})
 })

@@ -28,6 +28,7 @@
 		"@codemirror/state": "^6.7.6",
 		"@codemirror/view": "^6.44.5",
 		"@lezer/highlight": "^1.2.5",
+		"@lezer/markdown": "^1.8.3",
 		"@nextcloud/axios": "^2.6.0",
 		"@nextcloud/dialogs": "^8.0.0",
 		"@nextcloud/initial-state": "^3.0.0",
