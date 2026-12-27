@@ -395,9 +395,19 @@ class ApiController extends Controller {
 			$wiki = $this->wiki($wikiId);
 			$entry = $this->pages->findIncludingDeleted($wiki, $page);
 			$manifest = json_decode($entry->getPublishedManifest() ?? '{}', true);
-			$item = is_array($manifest) ? ($manifest[PathUtil::normalize($path)] ?? null) : null;
+			$path = PathUtil::normalize($path);
+			$item = is_array($manifest) ? ($manifest[$path] ?? null) : null;
 			if (!is_array($item) || !is_string($item['hash'] ?? null)) {
-				throw new NotFoundException('File not found');
+				// Not pinned by this page (an image inside a transcluded note,
+				// for example): signed-in readers can see the vault file anyway.
+				if (PathUtil::isIgnored($path)) {
+					throw new NotFoundException('File not found');
+				}
+				$node = $this->wikis->rootFolder($wiki, $this->uid())->get($path);
+				if (!$node instanceof File) {
+					throw new NotFoundException('File not found');
+				}
+				return $this->stream($node->fopen('rb'), $node->getMimetype(), $node->getName(), $node->getSize(), $node->getEtag());
 			}
 			$bytes = $this->blobs->get($item['hash']);
 			$handle = fopen('php://temp', 'r+b');
