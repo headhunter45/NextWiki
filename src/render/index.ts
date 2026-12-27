@@ -31,7 +31,7 @@ import { LinkResolver } from './resolve.ts'
 import { sanitizeSchema } from './sanitize.ts'
 import type { Heading, RenderContext, RenderResult } from './types.ts'
 
-export type { Heading, RenderContext, RenderResult } from './types.ts'
+export type { Heading, RenderContext, RenderResult, SectionPlugin } from './types.ts'
 export { DirectiveRegistry, defaultDirectives, type DirectiveHandler, type DirectiveInput } from './directives.ts'
 export { LinkResolver, parseTarget, pageName, isMarkdown, dirname, basename } from './resolve.ts'
 export { splitFrontmatter } from './frontmatter.ts'
@@ -51,6 +51,7 @@ async function toTree(source: string, ctx: RenderContext, depth: number, resolve
 		.use(remarkObsidian, {
 			ctx,
 			tokens,
+			markdown,
 			depth,
 			resolver,
 			loadTree: (md: string, d: number, path: string) => toTree(md, { ...ctx, path }, d, resolver),
