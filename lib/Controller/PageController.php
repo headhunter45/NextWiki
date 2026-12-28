@@ -62,7 +62,9 @@ class PageController extends Controller {
 		// Admin-installed plugins may evaluate expressions the way they do in
 		// Obsidian (Plan B Extensions does for :if conditions), which needs eval.
 		// Only allowed on the wiki page, and only when a plugin is installed.
-		if ($this->plugins->list() !== []) {
+		// Nextcloud 35 removed allowEvalScript and no longer allows eval at all,
+		// so there plugins have to do without it.
+		if ($this->plugins->list() !== [] && method_exists($csp, 'allowEvalScript')) {
 			$csp->allowEvalScript(true);
 		}
 		$response->setContentSecurityPolicy($csp);
