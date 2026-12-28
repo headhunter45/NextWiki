@@ -41,3 +41,5 @@ Build it as a single script (IIFE). Use `window.NextWiki.codemirror` instead of 
 Writes go through `helpers.setProperties`, which changes only the given frontmatter keys, records a revision marked "plugin", and stays in the working copy until the next publish. Readers and the published view get `canWrite: false`; keep their changes in the browser.
 
 A plugin that runs a script from the wiki folder (such as a custom directives file) must load it with `helpers.loadApprovedScript`, which returns it only if an editor approved that exact version in the wiki settings.
+
+The wiki page doesn't allow `eval` or `new Function`, so a plugin can't run such a script as code, and Nextcloud 35 forbids eval on every page anyway. Plugins that evaluate expressions need to parse them themselves, as Plan B Extensions does.
