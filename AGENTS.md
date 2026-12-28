@@ -60,3 +60,10 @@ against the API of every Nextcloud version `appinfo/info.xml` supports.
    `package.json` and `package-lock.json` to the released version + 0.0.1. Pass a version to
    use a different one, such as `tools/changelog.sh reset 0.2.0`.
 6. Commit the result, tag that commit `<next>-dev`, such as `0.1.1-dev`, and push both.
+
+## App store
+
+Releases are signed and sent to the [Nextcloud app store](https://apps.nextcloud.com) once the
+repository has the `APP_PRIVATE_KEY`, `APP_PUBLIC_CRT` and `APPSTORE_TOKEN` secrets. Until then,
+releases build unsigned and stay on GitHub. [docs/app-store-release.md](docs/app-store-release.md)
+has the one-time setup, how a release reaches the store, and what to do when it fails.

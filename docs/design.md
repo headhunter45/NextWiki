@@ -266,6 +266,32 @@ Every client writes to the same vault folder; the app listens to those writes, k
 - **Integrations:** a Files sidebar tab or action (“Open in wiki”), a unified search provider, and later a dashboard widget for recent changes.
 - **Nothing extra to install:** no git binary, no Node on the server, no separate container. AppAPI stays a fallback for server-side rendering.
 
+## Plugins and the app store
+
+**Today.** An admin installs a plugin with `occ nextwiki:plugin:install`. NextWiki keeps a copy of the plugin in its app data, serves it with an integrity hash and loads it only on the wiki page. The page allows no `eval`, so a plugin can't run code it builds at runtime (see [plugins.md](plugins.md)).
+
+**What the app store's rules mean for this.** Nothing in the [store rules](https://docs.nextcloud.com/server/stable/developer_manual/app_publishing_maintenance/publishing.html) forbids an app that loads scripts its admin installed. Four rules touch it:
+
+- Apps may use only the public Nextcloud API. A plugin app that also calls NextWiki's own PHP classes depends on NextWiki, which the rules don't cover. Integrating through an event that NextWiki defines keeps that dependency small.
+- Apps must clean up after themselves when uninstalled. NextWiki doesn't yet: its tables and app data, including installed plugins, stay behind. That needs an uninstall repair step before the store, and a choice about whether uninstalling should also delete page history.
+- Apps must say clearly what they do, including through updates. A plugin that changes what pages show should say so in its own listing.
+- Nextcloud's integrity check covers only the app's own folder. Plugins in app data don't affect it, but nothing may ever write into the app folder.
+
+**Ways to manage plugins.**
+
+| Way | Good for | Cost |
+| :--- | :--- | :--- |
+| Files installed with occ (today) | Development, and private plugins on one server | Admin only, by hand. No updates or signing. |
+| Each plugin as its own Nextcloud app, such as `nextwiki_planb` | Plugins for other people, including Plan B Extensions | A small PHP app around the script. Nextcloud can't declare that one app needs another, so the plugin app must cope with NextWiki being missing or disabled. |
+| Built into NextWiki | Features nearly every wiki needs | Ties the feature to NextWiki's releases |
+
+**Recommendation.** Ship plugins for other people as their own Nextcloud apps, and keep occ for development and private plugins. A plugin app would listen for an event that NextWiki dispatches when it builds the wiki page, such as `RegisterPluginsEvent`, and name a script in its own app folder. NextWiki then loads that script the same way it loads occ plugins, with an integrity hash. Admins install, update and disable plugin apps on the Apps page, the store signs them, and Nextcloud's integrity check covers their files. Each plugin keeps its own release schedule. Nothing is built for this yet.
+
+**Users' own directives.** Users are meant to be able to add custom directives of their own. In Obsidian, Plan B runs a directives file as JavaScript. The wiki can't, because the page allows no `eval`, so custom directive scripts are left out of the wiki for now. Two ways to add them later without `eval`:
+
+- Declarative directives: a file in the wiki that maps a directive name to a Markdown or HTML template, with attribute placeholders and expressions checked by Plan B's expression evaluator.
+- Directives shipped as code in a plugin app, reviewed and signed like any other app.
+
 ## Implementation notes (MVP)
 
 Where the MVP differs from the design above:

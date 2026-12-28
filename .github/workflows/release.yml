@@ -158,6 +158,13 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, gd, intl, mbstring, pdo_sqlite, sqlite3, xml, zip
+          coverage: none
+
       - name: Install dependencies
         run: npm ci
 
@@ -166,6 +173,12 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Set up signing
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          APP_PUBLIC_CRT: ${{ secrets.APP_PUBLIC_CRT }}
+        run: ./.github/scripts/setup-signing.sh
 
       - name: Build app
         run: ./tools/build-release.sh
@@ -188,3 +201,34 @@ jobs:
           prerelease: ${{ contains(needs.prepare-release.outputs.version_name, '-') }}
           files: release/*
           fail_on_unmatched_files: true
+
+      # Runs only once APPSTORE_TOKEN is set and the build was signed. See AGENTS.md.
+      - name: Publish to the Nextcloud app store
+        env:
+          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PRERELEASE: ${{ contains(needs.prepare-release.outputs.version_name, '-') }}
+        run: |
+          if [[ -z "$APPSTORE_TOKEN" ]]; then
+            echo "::notice::APPSTORE_TOKEN is not set, so the release was not sent to the app store."
+            exit 0
+          fi
+          sig="release/nextwiki-$VERSION.tar.gz.sig"
+          if [[ ! -f "$sig" ]]; then
+            echo "::error::The release was not signed, so the app store would refuse it. Add APP_PRIVATE_KEY and APP_PUBLIC_CRT."
+            exit 1
+          fi
+          body=$(jq -n \
+            --arg download "https://github.com/$REPOSITORY/releases/download/$TAG/nextwiki-$VERSION.tar.gz" \
+            --arg signature "$(cat "$sig")" \
+            --argjson nightly "$PRERELEASE" \
+            '{download: $download, signature: $signature, nightly: $nightly}')
+          status=$(curl -sS -o "$RUNNER_TEMP/appstore.txt" -w '%{http_code}' -X POST \
+            -H "Authorization: Token $APPSTORE_TOKEN" -H 'Content-Type: application/json' \
+            -d "$body" https://apps.nextcloud.com/api/v1/apps/releases)
+          cat "$RUNNER_TEMP/appstore.txt"; echo
+          if [[ "$status" != 200 && "$status" != 201 ]]; then
+            echo "::error::The app store answered $status."
+            exit 1
+          fi
+          echo "The app store accepted nextwiki $VERSION ($status)."

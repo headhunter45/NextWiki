@@ -20,8 +20,14 @@
 	<licence>agpl</licence>
 	<author mail="headhunter3@gmail.com">Tom Hicks</author>
 	<namespace>NextWiki</namespace>
+	<documentation>
+		<user>https://github.com/headhunter45/NextWiki#readme</user>
+		<admin>https://github.com/headhunter45/NextWiki#installing</admin>
+		<developer>https://github.com/headhunter45/NextWiki/blob/main/docs/plugins.md</developer>
+	</documentation>
 	<category>office</category>
 	<category>organization</category>
+	<website>https://github.com/headhunter45/NextWiki</website>
 	<bugs>https://github.com/headhunter45/NextWiki/issues</bugs>
 	<repository type="git">https://github.com/headhunter45/NextWiki.git</repository>
 	<dependencies>
