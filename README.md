@@ -14,6 +14,15 @@ Each wiki is a plain Obsidian vault folder in Nextcloud Files. The app adds what
 
 Status: MVP in progress, not yet tested on a live server. See [docs/design.md](docs/design.md) for the design and MVP scope.
 
+## Installing
+
+Each [GitHub release](https://github.com/headhunter45/NextWiki/releases) has the app as `nextwiki-<version>.tar.gz`. Unpack it into your Nextcloud's `apps` or `custom_apps` folder and enable it:
+
+```sh
+tar -xzf nextwiki-<version>.tar.gz -C /path/to/nextcloud/custom_apps
+php occ app:enable nextwiki
+```
+
 ## Development
 
 Requirements: Nextcloud 32 to 35, PHP 8.2 or later, Node 22.
@@ -38,6 +47,8 @@ composer run psalm       # static analysis against the OCP API
 npm test                 # Vitest: renderer, Bases, merge, page tree
 npx vue-tsc --noEmit     # type check
 ```
+
+Releases are made from Git tags; [AGENTS.md](AGENTS.md) has the steps.
 
 Code layout:
 
