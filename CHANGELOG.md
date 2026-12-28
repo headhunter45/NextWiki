@@ -5,3 +5,7 @@
   Everything under the header (HTML comments excluded) becomes the GitHub release
   notes; the release version itself comes from the tag. See AGENTS.md.
 -->
+
+## Added
+
+- Release builds that can be signed and published to the Nextcloud app store.

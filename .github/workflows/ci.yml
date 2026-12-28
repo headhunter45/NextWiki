@@ -70,6 +70,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
+          extensions: curl, gd, intl, mbstring, pdo_sqlite, sqlite3, xml, zip
           coverage: none
 
       - name: Install dependencies
@@ -87,6 +88,14 @@ jobs:
           composer run lint
           composer run test:unit
           npm test
+
+      # Only a build that becomes a draft release is signed. See AGENTS.md for the secrets.
+      - name: Set up signing
+        if: steps.project_info.outputs.publish_release == 'true'
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          APP_PUBLIC_CRT: ${{ secrets.APP_PUBLIC_CRT }}
+        run: ./.github/scripts/setup-signing.sh
 
       - name: Build app
         run: ./tools/build-release.sh
@@ -108,6 +117,53 @@ jobs:
           path: release/
           if-no-files-found: error
           retention-days: 14
+
+  # Signs a build with a throwaway key, so the signing steps are known to work
+  # before a release depends on them.
+  signing-check:
+    name: Signing check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, gd, intl, mbstring, pdo_sqlite, sqlite3, xml, zip
+          coverage: none
+
+      - name: Make a throwaway key and certificate
+        run: |
+          openssl req -nodes -newkey rsa:4096 -x509 -days 1 -subj "/CN=nextwiki" \
+            -keyout "$RUNNER_TEMP/test.key" -out "$RUNNER_TEMP/test.crt" 2> /dev/null
+          {
+            echo "APP_PRIVATE_KEY<<EOF"; cat "$RUNNER_TEMP/test.key"; echo "EOF"
+            echo "APP_PUBLIC_CRT<<EOF"; cat "$RUNNER_TEMP/test.crt"; echo "EOF"
+          } >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Set up signing
+        run: ./.github/scripts/setup-signing.sh
+
+      - name: Build and sign
+        run: ./tools/build-release.sh
+
+      - name: Check both signatures
+        run: |
+          tarball=$(ls release/nextwiki-*.tar.gz)
+          tar -xzOf "$tarball" nextwiki/appinfo/signature.json | jq -e '.hashes and .signature and .certificate' > /dev/null
+          openssl x509 -in "$RUNNER_TEMP/test.crt" -pubkey -noout > "$RUNNER_TEMP/test.pub"
+          openssl base64 -d -A -in "$tarball.sig" -out "$RUNNER_TEMP/tarball.sig.bin"
+          openssl dgst -sha512 -verify "$RUNNER_TEMP/test.pub" -signature "$RUNNER_TEMP/tarball.sig.bin" "$tarball"
 
   # Pushing a release tag (such as 1.2.3, but not *-dev) creates or updates a draft GitHub
   # release holding the app built above and the notes from CHANGELOG.md.
