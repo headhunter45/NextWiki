@@ -42,5 +42,7 @@ jobs:
           php-version: '8.3'
           coverage: none
       - run: composer install --no-interaction --no-progress
+      # Nextcloud 35 needs PHP 8.3, above the PHP 8.2 that composer.json pins for the app.
+      - run: composer config platform.php 8.3
       - run: composer require --dev --no-interaction --no-progress --update-with-dependencies "nextcloud/ocp:dev-${{ matrix.nextcloud }}"
       - run: composer run psalm
