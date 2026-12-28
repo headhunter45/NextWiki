@@ -5,7 +5,7 @@ name: PHP
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
