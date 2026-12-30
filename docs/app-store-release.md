@@ -101,7 +101,7 @@ With the secrets in place, a release reaches the store as part of the normal rel
    GitHub release with `nextwiki-<version>.tar.gz` and `nextwiki-<version>.tar.gz.sig`.
 2. Run the **Release** workflow with the tag. It rebuilds and signs the app, publishes the GitHub
    release, and then sends the tarball's download link and signature to the store. A tag with a
-   suffix, such as `v0.2.0-rc1`, goes in as a nightly.
+   suffix, such as `0.2.0-rc1`, goes in as a nightly.
 3. Check the listing at <https://apps.nextcloud.com/apps/nextwiki>.
 
 How signing works: [.github/scripts/setup-signing.sh](../.github/scripts/setup-signing.sh) writes

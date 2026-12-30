@@ -26,8 +26,15 @@ server="${NEXTCLOUD_SERVER:-32}"
 archive="latest-$server.tar.bz2"
 curl -fsSL -o "$dir/$archive" "https://download.nextcloud.com/server/releases/$archive"
 curl -fsSL -o "$dir/$archive.sha256" "https://download.nextcloud.com/server/releases/$archive.sha256"
-expected="$(cut -d' ' -f1 "$dir/$archive.sha256")"
-echo "$expected  $dir/$archive" | sha256sum -c -
+# The checksum file names the versioned archive, and may hold more than one line, so check
+# that the downloaded archive's checksum is one of those it lists.
+actual="$(sha256sum "$dir/$archive" | cut -d' ' -f1)"
+if ! tr -d '\r' < "$dir/$archive.sha256" | grep -Eio '[0-9a-f]{64}' | grep -qix "$actual"; then
+  echo "::error::$archive's checksum $actual is not in $archive.sha256:" >&2
+  cat "$dir/$archive.sha256" >&2
+  exit 1
+fi
+echo "$archive checksum OK: $actual"
 tar -xjf "$dir/$archive" -C "$dir"
 php "$dir/nextcloud/occ" maintenance:install --database=sqlite \
   --admin-user=admin --admin-pass="$(openssl rand -hex 16)" --data-dir="$dir/data" > /dev/null
