@@ -11,6 +11,9 @@
 - Release builds that can be signed and published to the Nextcloud app store.
 - Move a page to the Nextcloud trash from its page menu. Readers keep the published
   page until the deletion is published.
+- Changes to publish can show changes in their folders. Ticking a folder selects
+  every change below it, folders open and close, and each page shows what kind
+  of change it has. The list or folder choice is remembered.
 
 ## Changed
 

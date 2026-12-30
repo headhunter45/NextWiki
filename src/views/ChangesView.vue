@@ -18,6 +18,18 @@
 					{{ n('nextwiki', '{count} change selected', '{count} changes selected', selectedCount, { count: selectedCount }) }}
 				</label>
 				<span class="nw-muted">{{ t('nextwiki', 'Shift-click to select a range.') }}</span>
+				<span class="nw-changes-views">
+					<template v-if="view === 'tree'">
+						<NcButton variant="tertiary" @click="expandAll">{{ t('nextwiki', 'Expand all') }}</NcButton>
+						<NcButton variant="tertiary" @click="expanded = new Set()">{{ t('nextwiki', 'Collapse all') }}</NcButton>
+					</template>
+					<NcButton :variant="view === 'list' ? 'secondary' : 'tertiary'" :pressed="view === 'list'" :aria-label="t('nextwiki', 'Show as a list')" :title="t('nextwiki', 'Show as a list')" @click="setView('list')">
+						<template #icon><FormatListBulletedIcon :size="20" /></template>
+					</NcButton>
+					<NcButton :variant="view === 'tree' ? 'secondary' : 'tertiary'" :pressed="view === 'tree'" :aria-label="t('nextwiki', 'Show as folders')" :title="t('nextwiki', 'Show as folders')" @click="setView('tree')">
+						<template #icon><FileTreeIcon :size="20" /></template>
+					</NcButton>
+				</span>
 			</div>
 			<!-- Only the lines in view are drawn, so the list stays quick with thousands of changes. -->
 			<div ref="scroller" class="nw-changes-list" :style="{ height: listHeight }" @scroll="onScroll">
@@ -27,11 +39,21 @@
 							<h3 v-if="line.type === 'group'" class="nw-changes-heading">
 								{{ line.label }} <span class="nw-muted">({{ line.count }})</span>
 							</h3>
+							<ChangeFolderRow
+								v-else-if="line.type === 'folder'"
+								:folder="line.folder"
+								:depth="line.depth"
+								:expanded="line.expanded"
+								:state="selectionState(line.folder.ids, selected)"
+								@expand="toggleFolder(line.folder.path)"
+								@select="selectIds(line.folder.ids, $event)" />
 							<ChangeRow
 								v-else
 								:item="line.item"
 								:checked="selected.has(line.item.page.id)"
 								:wiki-id="wikiId"
+								:depth="line.depth"
+								:kind="line.depth === undefined ? undefined : kinds[line.item.change]"
 								@toggle="toggle(range.start + i, $event)" />
 						</template>
 					</div>
@@ -45,12 +67,16 @@
 <script setup lang="ts">
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { n, t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, watchEffect } from 'vue'
 import { api, type PendingChange } from '../api.ts'
-import { type ChangeItem, changeLines, idsBetween, visibleRange } from '../changes.ts'
+import FileTreeIcon from 'vue-material-design-icons/FileTree.vue'
+import FormatListBulletedIcon from 'vue-material-design-icons/FormatListBulleted.vue'
+import { type ChangeItem, changeLines, changeTree, folderPaths, idsBetween, selectionState, treeLines, visibleRange } from '../changes.ts'
+import ChangeFolderRow from '../components/ChangeFolderRow.vue'
 import ChangeRow from '../components/ChangeRow.vue'
 import PublishBar from '../components/PublishBar.vue'
 import { openWiki, refreshPages } from '../store.ts'
@@ -77,7 +103,39 @@ const labels: Record<PendingChange, string> = {
 	deleted: t('nextwiki', 'Deleted (still published)'),
 }
 
-const lines = computed(() => changeLines(items.value, labels))
+/** Short names for the kind of change, shown beside each page in the tree. */
+const kinds: Record<PendingChange, string> = {
+	edited: t('nextwiki', 'Edited'),
+	new: t('nextwiki', 'New'),
+	moved: t('nextwiki', 'Moved'),
+	deleted: t('nextwiki', 'Deleted'),
+}
+
+const VIEW_KEY = 'nextwiki.changesView'
+const view = ref<'list' | 'tree'>(localStorage.getItem(VIEW_KEY) === 'tree' ? 'tree' : 'list')
+function setView(value: 'list' | 'tree') {
+	view.value = value
+	localStorage.setItem(VIEW_KEY, value)
+	lastLine = null
+}
+
+const tree = computed(() => changeTree(items.value))
+// Folders start collapsed, so only the top level is drawn until one is opened.
+const expanded = shallowRef(new Set<string>())
+function toggleFolder(path: string) {
+	const next = new Set(expanded.value)
+	if (!next.delete(path)) {
+		next.add(path)
+	}
+	expanded.value = next
+	lastLine = null
+}
+function expandAll() {
+	expanded.value = new Set(folderPaths(tree.value))
+	lastLine = null
+}
+
+const lines = computed(() => (view.value === 'tree' ? treeLines(tree.value, expanded.value) : changeLines(items.value, labels)))
 const selectedCount = computed(() => selected.value.size)
 const allSelected = computed(() => items.value.length > 0 && selected.value.size === items.value.length)
 watchEffect(() => {
@@ -146,6 +204,20 @@ function toggle(lineIndex: number, asRange: boolean) {
 	}
 	selected.value = next
 	lastLine = lineIndex
+}
+
+/** Ticks or clears every change in a folder, at any depth. */
+function selectIds(ids: number[], value: boolean) {
+	const next = new Set(selected.value)
+	for (const id of ids) {
+		if (value) {
+			next.add(id)
+		} else {
+			next.delete(id)
+		}
+	}
+	selected.value = next
+	lastLine = null
 }
 
 function toggleAll(value: boolean) {

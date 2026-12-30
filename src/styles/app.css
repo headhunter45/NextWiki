@@ -160,6 +160,37 @@
 .nw-change-check { flex: 0 1 auto; max-width: 45%; }
 .nw-change-path { flex: 1 1 auto; min-width: 0; }
 .nw-change-open { flex: none; }
+.nw-changes-views {
+	display: inline-flex;
+	gap: 4px;
+	align-items: center;
+	margin-inline-start: auto;
+}
+.nw-change-expand {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	min-height: 0;
+	padding: 0;
+	margin: 0 -4px 0 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+}
+.nw-change-folder .nw-change-check { max-width: 60%; }
+.nw-change-kind {
+	flex: none;
+	font-size: 0.85em;
+	padding: 0 8px;
+	border-radius: var(--border-radius-pill, 12px);
+	background: var(--color-background-dark);
+	color: var(--color-text-maxcontrast);
+}
+.nw-change-kind--new { background: var(--color-primary-element-light); color: var(--color-primary-element-light-text); }
+.nw-change-kind--deleted { background: var(--color-error); color: var(--color-error-text, #fff); }
 .nw-changes-publish {
 	display: flex;
 	gap: 12px;
