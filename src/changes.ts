@@ -15,10 +15,21 @@ export interface ChangeItem {
 	change: PendingChange
 }
 
-/** One line of the list: a group heading or a change. */
+/** One line of the list: a group heading, a folder or a change. */
 export type ChangeLine =
 	| { type: 'group', key: string, kind: PendingChange, label: string, count: number }
-	| { type: 'item', key: string, item: ChangeItem }
+	| { type: 'folder', key: string, folder: ChangeFolder, depth: number, expanded: boolean }
+	| { type: 'item', key: string, item: ChangeItem, depth?: number }
+
+/** A folder in the tree view, with every change at any depth below it. */
+export interface ChangeFolder {
+	path: string
+	name: string
+	folders: ChangeFolder[]
+	items: ChangeItem[]
+	/** Page ids of every change in this folder and the folders below it. */
+	ids: number[]
+}
 
 export const GROUP_ORDER: PendingChange[] = ['edited', 'moved', 'deleted', 'new']
 
@@ -74,4 +85,85 @@ export function idsBetween(lines: ChangeLine[], from: number, to: number): numbe
 		}
 	}
 	return ids
+}
+
+/** Builds the folder tree of the changes from their paths. */
+export function changeTree(items: ChangeItem[]): ChangeFolder {
+	const root: ChangeFolder = { path: '', name: '', folders: [], items: [], ids: [] }
+	const byPath = new Map<string, ChangeFolder>([['', root]])
+	const folderFor = (path: string): ChangeFolder => {
+		const found = byPath.get(path)
+		if (found) {
+			return found
+		}
+		const cut = path.lastIndexOf('/')
+		const parent = folderFor(cut < 0 ? '' : path.slice(0, cut))
+		const folder: ChangeFolder = { path, name: path.slice(cut + 1), folders: [], items: [], ids: [] }
+		parent.folders.push(folder)
+		byPath.set(path, folder)
+		return folder
+	}
+	for (const item of items) {
+		const cut = item.page.path.lastIndexOf('/')
+		folderFor(cut < 0 ? '' : item.page.path.slice(0, cut)).items.push(item)
+	}
+	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+	const finish = (folder: ChangeFolder): number[] => {
+		folder.folders.sort((a, b) => collator.compare(a.name, b.name))
+		folder.items.sort((a, b) => collator.compare(a.page.path, b.page.path))
+		const ids = folder.items.map((i) => i.page.id)
+		for (const child of folder.folders) {
+			ids.push(...finish(child))
+		}
+		folder.ids = ids
+		return ids
+	}
+	finish(root)
+	return root
+}
+
+/**
+ * The tree as lines: folders first, then the changes in them. A collapsed
+ * folder's contents are left out, so they cost nothing to draw.
+ */
+export function treeLines(root: ChangeFolder, expanded: ReadonlySet<string>): ChangeLine[] {
+	const lines: ChangeLine[] = []
+	const walk = (folder: ChangeFolder, depth: number) => {
+		for (const child of folder.folders) {
+			const open = expanded.has(child.path)
+			lines.push({ type: 'folder', key: `folder-${child.path}`, folder: child, depth, expanded: open })
+			if (open) {
+				walk(child, depth + 1)
+			}
+		}
+		for (const item of folder.items) {
+			lines.push({ type: 'item', key: `page-${item.page.id}`, item, depth })
+		}
+	}
+	walk(root, 0)
+	return lines
+}
+
+/** Every folder path in the tree, for expanding everything. */
+export function folderPaths(root: ChangeFolder): string[] {
+	const out: string[] = []
+	const walk = (folder: ChangeFolder) => {
+		for (const child of folder.folders) {
+			out.push(child.path)
+			walk(child)
+		}
+	}
+	walk(root)
+	return out
+}
+
+/** How many of the ids are selected: none, some or all. */
+export function selectionState(ids: number[], selected: ReadonlySet<number>): 'none' | 'some' | 'all' {
+	let count = 0
+	for (const id of ids) {
+		if (selected.has(id)) {
+			count++
+		}
+	}
+	return count === 0 ? 'none' : count === ids.length ? 'all' : 'some'
 }
