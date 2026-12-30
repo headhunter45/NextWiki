@@ -16,13 +16,16 @@ tags:
 
 ## Objective
 
-The next release after 0.1.0. Tom's priorities for it, from Dec 30.
+The next release after 0.1.0. Tom's priorities for it, from Dec 30, including Changes to publish with thousands of changes.
 
 ## Subtasks & Deliverables
 
 - [x] Trash a page from the wiki
 - [x] Keep the right sidebar closed unless the page has state
 - [x] Give the right sidebar its own column and scrolling
+- [ ] Keep Changes to publish fast with thousands of changes
+- [ ] Publish many pages faster
+- [ ] Show Changes to publish as a folder tree
 
 ## Overview
 Priorities for the next release: deleting pages, a right sidebar that stays out of the way, and page scrolling.
