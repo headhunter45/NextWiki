@@ -291,8 +291,9 @@ class ApiController extends Controller {
 		return $this->handle(function () use ($wikiId, $pageIds, $message) {
 			$wiki = $this->editable($wikiId);
 			$ids = array_values(array_filter(array_map('intval', $pageIds), fn ($id) => $id > 0));
-			$pages = $this->publisher->publishMany($wiki, $ids, $message, $this->uid());
-			return ['published' => count($pages), 'pages' => $pages];
+			$published = $this->publisher->publishMany($wiki, $ids, $message, $this->uid());
+			// Ids only: sending thousands of whole pages back is slow, and the list doesn't need them.
+			return ['published' => count($published), 'pageIds' => $published];
 		});
 	}
 

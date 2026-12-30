@@ -12,6 +12,7 @@ namespace OCA\NextWiki\Service;
 use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\PageMapper;
 use OCA\NextWiki\Db\Revision;
+use OCA\NextWiki\Db\Transactions;
 use OCA\NextWiki\Db\Wiki;
 use OCA\NextWiki\Util\Frontmatter;
 use OCA\NextWiki\Util\LinkResolver;
@@ -19,6 +20,7 @@ use OCA\NextWiki\Util\MarkdownRefs;
 use OCA\NextWiki\Util\PathUtil;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
+use OCP\Files\Folder;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -30,6 +32,18 @@ class PublishService {
 	/** Attachments above this size are not copied into the blob store. */
 	public const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 
+	/** Pages published per database transaction by publishMany. */
+	public const BATCH_SIZE = 100;
+
+	/**
+	 * Shared work while publishMany runs: the link resolver, the wiki folder
+	 * and the attachments already stored, so a file linked from many pages is
+	 * read and stored once.
+	 *
+	 * @var array{resolver: ?LinkResolver, root: ?Folder, attachments: array<string, array{hash: string, size: int, mime: string, sources: list<string>}|false>}|null
+	 */
+	private ?array $batch = null;
+
 	public function __construct(
 		private PageMapper $pages,
 		private RevisionService $revisions,
@@ -38,6 +52,7 @@ class PublishService {
 		private BlobStore $blobs,
 		private ITimeFactory $time,
 		private LoggerInterface $logger,
+		private Transactions $transactions,
 	) {
 	}
 
@@ -106,18 +121,44 @@ class PublishService {
 	}
 
 	/**
-	 * Publishes several pending changes at once with one message.
+	 * Publishes several pending changes at once with one message. The link
+	 * resolver, the wiki folder and stored attachments are shared across the
+	 * pages, and pages are written in transactions of BATCH_SIZE, so a few
+	 * thousand changes don't mean a few thousand of each.
 	 *
 	 * @param list<int> $pageIds
-	 * @return list<Page>
+	 * @return list<int> ids of the pages published
 	 */
 	public function publishMany(Wiki $wiki, array $pageIds, ?string $message, string $userId): array {
 		$wanted = array_fill_keys($pageIds, true);
-		$done = [];
+		$todo = [];
 		foreach ($this->pages->findByWiki($wiki->getId(), true) as $page) {
 			if (isset($wanted[$page->getId()]) && $page->pendingChange() !== null) {
-				$done[] = $this->publish($wiki, $page, null, $message, $userId);
+				$todo[] = $page;
 			}
+		}
+		$done = [];
+		$this->batch = ['resolver' => null, 'root' => null, 'attachments' => []];
+		try {
+			foreach (array_chunk($todo, self::BATCH_SIZE) as $chunk) {
+				try {
+					$ids = $this->transactions->run(function () use ($chunk, $wiki, $message, $userId): array {
+						$ids = [];
+						foreach ($chunk as $page) {
+							$this->publish($wiki, $page, null, $message, $userId);
+							$ids[] = $page->getId();
+						}
+						return $ids;
+					});
+				} catch (\Throwable $e) {
+					// Earlier chunks stay published; this one was undone.
+					$this->logger->warning('NextWiki published ' . count($done) . ' of ' . count($todo) . ' pages before an error', ['exception' => $e]);
+					throw $e;
+				}
+				array_push($done, ...$ids);
+			}
+		} finally {
+			$this->batch = null;
 		}
 		return $done;
 	}
@@ -148,8 +189,12 @@ class PublishService {
 		if ($links === [] && $sources === []) {
 			return [];
 		}
-		$resolver = new LinkResolver($this->index->files($wiki));
-		$root = $this->wikis->rootFolder($wiki);
+		$resolver = $this->batch['resolver'] ?? new LinkResolver($this->index->files($wiki));
+		$root = $this->batch['root'] ?? $this->wikis->rootFolder($wiki);
+		if ($this->batch !== null) {
+			$this->batch['resolver'] = $resolver;
+			$this->batch['root'] = $root;
+		}
 		$manifest = [];
 		$queue = [];
 		foreach ($links as $link) {
@@ -174,27 +219,47 @@ class PublishService {
 			if ($path === null || PathUtil::isMarkdown($path) || isset($manifest[$path])) {
 				continue;
 			}
-			try {
-				$node = $root->get($path);
-				if (!$node instanceof File || $node->getSize() > self::MAX_ATTACHMENT_BYTES) {
-					continue;
-				}
-				$bytes = $node->getContent();
-				$manifest[$path] = [
-					'hash' => $this->blobs->put($bytes),
-					'size' => (int)$node->getSize(),
-					'mime' => $node->getMimetype(),
-				];
-				if (str_ends_with(strtolower($path), '.base')) {
-					foreach (self::dataSources($bytes) as $source) {
-						$queue[] = $source;
-					}
-				}
-			} catch (\Throwable $e) {
-				$this->logger->info('NextWiki skipped attachment ' . $path . ' while publishing: ' . $e->getMessage());
+			$stored = $this->storeAttachment($root, $path);
+			if ($stored === false) {
+				continue;
+			}
+			$manifest[$path] = ['hash' => $stored['hash'], 'size' => $stored['size'], 'mime' => $stored['mime']];
+			foreach ($stored['sources'] as $source) {
+				$queue[] = $source;
 			}
 		}
 		return $manifest;
+	}
+
+	/**
+	 * Copies one attachment into the blob store, once per publishMany.
+	 *
+	 * @return array{hash: string, size: int, mime: string, sources: list<string>}|false
+	 *                                                                                  false when the file is missing, too large or unreadable
+	 */
+	private function storeAttachment(Folder $root, string $path): array|false {
+		if ($this->batch !== null && array_key_exists($path, $this->batch['attachments'])) {
+			return $this->batch['attachments'][$path];
+		}
+		$stored = false;
+		try {
+			$node = $root->get($path);
+			if ($node instanceof File && $node->getSize() <= self::MAX_ATTACHMENT_BYTES) {
+				$bytes = $node->getContent();
+				$stored = [
+					'hash' => $this->blobs->put($bytes),
+					'size' => (int)$node->getSize(),
+					'mime' => $node->getMimetype(),
+					'sources' => str_ends_with(strtolower($path), '.base') ? self::dataSources($bytes) : [],
+				];
+			}
+		} catch (\Throwable $e) {
+			$this->logger->info('NextWiki skipped attachment ' . $path . ' while publishing: ' . $e->getMessage());
+		}
+		if ($this->batch !== null) {
+			$this->batch['attachments'][$path] = $stored;
+		}
+		return $stored;
 	}
 
 	/**
