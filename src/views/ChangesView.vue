@@ -13,33 +13,31 @@
 		<NcEmptyContent v-else-if="!items.length" :name="t('nextwiki', 'Nothing to publish')" :description="t('nextwiki', 'Every page is published as it is now.')" />
 		<template v-else>
 			<div class="nw-changes-toolbar">
-				<NcCheckboxRadioSwitch :model-value="allSelected" :indeterminate="someSelected && !allSelected" @update:model-value="toggleAll">
-					{{ n('nextwiki', '{count} change selected', '{count} changes selected', selected.size, { count: selected.size }) }}
-				</NcCheckboxRadioSwitch>
+				<label class="nw-change-check">
+					<input ref="allBox" type="checkbox" :checked="allSelected" @change="toggleAll(($event.target as HTMLInputElement).checked)">
+					{{ n('nextwiki', '{count} change selected', '{count} changes selected', selectedCount, { count: selectedCount }) }}
+				</label>
+				<span class="nw-muted">{{ t('nextwiki', 'Shift-click to select a range.') }}</span>
 			</div>
-			<section v-for="group in groups" :key="group.kind" class="nw-changes-group">
-				<h3>{{ group.label }} <span class="nw-muted">({{ group.items.length }})</span></h3>
-				<ul>
-					<li v-for="item in group.items" :key="item.page.id">
-						<NcCheckboxRadioSwitch :model-value="selected.has(item.page.id)" @update:model-value="toggle(item.page.id)">
-							<span class="nw-change-title">{{ item.page.title }}</span>
-						</NcCheckboxRadioSwitch>
-						<span class="nw-muted">
-							<template v-if="item.change === 'moved'">{{ t('nextwiki', '{from} → {to}', { from: item.page.publishedPath ?? '', to: item.page.path }) }}</template>
-							<template v-else>{{ item.page.path }}</template>
-						</span>
-						<RouterLink v-if="item.change !== 'deleted'" :to="{ name: 'page', params: { wikiId, path: item.page.path } }">
-							{{ t('nextwiki', 'Open') }}
-						</RouterLink>
-					</li>
-				</ul>
-			</section>
-			<div class="nw-changes-publish">
-				<NcTextField v-model="message" :label="t('nextwiki', 'What changed (optional)')" />
-				<NcButton variant="primary" :disabled="!selected.size || busy" @click="publish">
-					{{ n('nextwiki', 'Publish {count} change', 'Publish {count} changes', selected.size, { count: selected.size }) }}
-				</NcButton>
+			<!-- Only the lines in view are drawn, so the list stays quick with thousands of changes. -->
+			<div ref="scroller" class="nw-changes-list" :style="{ height: listHeight }" @scroll="onScroll">
+				<div class="nw-changes-spacer" :style="{ height: `${lines.length * LINE_HEIGHT}px` }">
+					<div class="nw-changes-window" :style="{ transform: `translateY(${range.start * LINE_HEIGHT}px)` }">
+						<template v-for="(line, i) in shownLines" :key="line.key">
+							<h3 v-if="line.type === 'group'" class="nw-changes-heading">
+								{{ line.label }} <span class="nw-muted">({{ line.count }})</span>
+							</h3>
+							<ChangeRow
+								v-else
+								:item="line.item"
+								:checked="selected.has(line.item.page.id)"
+								:wiki-id="wikiId"
+								@toggle="toggle(range.start + i, $event)" />
+						</template>
+					</div>
+				</div>
 			</div>
+			<PublishBar ref="bar" :count="selectedCount" :busy="busy" @publish="publish" />
 		</template>
 	</div>
 </template>
@@ -47,24 +45,30 @@
 <script setup lang="ts">
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { n, t } from '@nextcloud/l10n'
-import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
-import { computed, reactive, ref, watch } from 'vue'
-import { api, type PageInfo, type PendingChange } from '../api.ts'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, watchEffect } from 'vue'
+import { api, type PendingChange } from '../api.ts'
+import { type ChangeItem, changeLines, idsBetween, visibleRange } from '../changes.ts'
+import ChangeRow from '../components/ChangeRow.vue'
+import PublishBar from '../components/PublishBar.vue'
 import { openWiki, refreshPages } from '../store.ts'
 
 const props = defineProps<{ wikiId: number }>()
 
-const items = ref<Array<{ page: PageInfo, change: PendingChange }>>([])
-const selected = reactive(new Set<number>())
+/** Height of every line in the list, in pixels; must match the CSS. */
+const LINE_HEIGHT = 40
+
+const items = shallowRef<ChangeItem[]>([])
+// Replaced on every change rather than changed in place, so only the drawn
+// rows and the counts react, not every row of a long list.
+const selected = shallowRef(new Set<number>())
 const loading = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
-const message = ref('')
+const bar = ref<InstanceType<typeof PublishBar> | null>(null)
+const allBox = ref<HTMLInputElement | null>(null)
 
 const labels: Record<PendingChange, string> = {
 	edited: t('nextwiki', 'Edited'),
@@ -73,26 +77,80 @@ const labels: Record<PendingChange, string> = {
 	deleted: t('nextwiki', 'Deleted (still published)'),
 }
 
-const groups = computed(() => (['edited', 'moved', 'deleted', 'new'] as PendingChange[])
-	.map((kind) => ({ kind, label: labels[kind], items: items.value.filter((i) => i.change === kind) }))
-	.filter((g) => g.items.length))
-
-const allSelected = computed(() => items.value.length > 0 && selected.size === items.value.length)
-const someSelected = computed(() => selected.size > 0)
-
-function toggle(id: number) {
-	if (selected.has(id)) {
-		selected.delete(id)
-	} else {
-		selected.add(id)
+const lines = computed(() => changeLines(items.value, labels))
+const selectedCount = computed(() => selected.value.size)
+const allSelected = computed(() => items.value.length > 0 && selected.value.size === items.value.length)
+watchEffect(() => {
+	if (allBox.value) {
+		allBox.value.indeterminate = selected.value.size > 0 && !allSelected.value
 	}
+})
+
+const scroller = ref<HTMLElement | null>(null)
+const scrollTop = ref(0)
+const viewport = ref(600)
+const range = computed(() => visibleRange(scrollTop.value, viewport.value, LINE_HEIGHT, lines.value.length))
+const shownLines = computed(() => lines.value.slice(range.value.start, range.value.end))
+// As tall as its lines, up to most of the window; the border adds 2px.
+const listHeight = computed(() => `min(${lines.value.length * LINE_HEIGHT + 2}px, max(240px, calc(100vh - 320px)))`)
+
+let frame = 0
+function onScroll() {
+	if (frame) {
+		return
+	}
+	frame = requestAnimationFrame(() => {
+		frame = 0
+		scrollTop.value = scroller.value?.scrollTop ?? 0
+	})
+}
+
+const resize = new ResizeObserver(() => {
+	viewport.value = scroller.value?.clientHeight ?? viewport.value
+})
+watch(scroller, (el, old) => {
+	if (old) {
+		resize.unobserve(old)
+	}
+	if (el) {
+		resize.observe(el)
+		viewport.value = el.clientHeight
+		scrollTop.value = el.scrollTop
+	}
+})
+onBeforeUnmount(() => {
+	resize.disconnect()
+	if (frame) {
+		cancelAnimationFrame(frame)
+	}
+})
+
+let lastLine: number | null = null
+
+/** Ticks or clears one change; with Shift, every change since the last one ticked or cleared. */
+function toggle(lineIndex: number, asRange: boolean) {
+	const line = lines.value[lineIndex]
+	if (line?.type !== 'item') {
+		return
+	}
+	const id = line.item.page.id
+	const on = !selected.value.has(id)
+	const ids = asRange && lastLine !== null ? idsBetween(lines.value, lastLine, lineIndex) : [id]
+	const next = new Set(selected.value)
+	for (const each of ids) {
+		if (on) {
+			next.add(each)
+		} else {
+			next.delete(each)
+		}
+	}
+	selected.value = next
+	lastLine = lineIndex
 }
 
 function toggleAll(value: boolean) {
-	selected.clear()
-	if (value) {
-		items.value.forEach((i) => selected.add(i.page.id))
-	}
+	selected.value = value ? new Set(items.value.map((i) => i.page.id)) : new Set()
+	lastLine = null
 }
 
 async function load() {
@@ -101,9 +159,9 @@ async function load() {
 	try {
 		await openWiki(props.wikiId)
 		items.value = await api.pending(props.wikiId)
-		selected.clear()
 		// Edits, moves and deletions are selected by default; never-published pages are a choice.
-		items.value.filter((i) => i.change !== 'new').forEach((i) => selected.add(i.page.id))
+		selected.value = new Set(items.value.filter((i) => i.change !== 'new').map((i) => i.page.id))
+		lastLine = null
 	} catch (e) {
 		error.value = e instanceof Error ? e.message : String(e)
 	} finally {
@@ -111,14 +169,20 @@ async function load() {
 	}
 }
 
-async function publish() {
+async function publish(message: string) {
 	busy.value = true
 	try {
-		const result = await api.publishMany(props.wikiId, [...selected], message.value || undefined)
+		const ids = [...selected.value]
+		const result = await api.publishMany(props.wikiId, ids, message.trim() || undefined)
 		showSuccess(n('nextwiki', 'Published {count} change', 'Published {count} changes', result.published, { count: result.published }))
-		message.value = ''
+		bar.value?.clear()
+		// Drop the published rows here instead of loading thousands again.
+		const done = new Set(ids)
+		items.value = items.value.filter((i) => !done.has(i.page.id))
+		selected.value = new Set()
+		lastLine = null
+		await nextTick()
 		await refreshPages()
-		await load()
 	} catch (e) {
 		showError(e instanceof Error ? e.message : String(e))
 	} finally {
