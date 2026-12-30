@@ -14,9 +14,9 @@
 
 ## Changed
 
+- Building NextWiki now needs Node 24 and npm 11, in CI and locally.
 - The right sidebar sits beside the page like the navigation on the left, with
   its own scrolling, and the page uses the width it has. It starts closed and
   opens by itself only when a plugin asks, such as a state inspector on a page
   with state. Its Page tab holds properties, the outline and links to the page,
   and plugins can add tabs of their own.
-
