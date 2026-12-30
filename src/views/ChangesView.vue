@@ -185,6 +185,9 @@ async function publish(message: string) {
 		await refreshPages()
 	} catch (e) {
 		showError(e instanceof Error ? e.message : String(e))
+		// Some pages may have been published before the error, so load the list again.
+		busy.value = false
+		await load()
 	} finally {
 		busy.value = false
 	}
