@@ -2,9 +2,10 @@
 id: 81d30e3a-94b2-498a-93f0-3e1d07f7774a
 title: Trash a page from the wiki
 type: feature
-status: planned
+status: completed
 size: small
 created_at: 2026-12-30T12:43:27.763390+00:00
+updated_at: 2026-12-30T12:51:51.653963+00:00
 parent: 2b3bbd04-8150-4cac-85f9-bcbcd0545e8e
 author:
   name: Tom Hicks

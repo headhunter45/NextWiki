@@ -165,6 +165,31 @@ class PageService {
 		return $this->save($wiki, $page, $updated, $file->getEtag(), $userId, $message ?? 'Changed properties', Revision::SOURCE_PLUGIN);
 	}
 
+	/**
+	 * Deletes the page's file. With Nextcloud's trash app on, the file goes
+	 * to the trash and can be restored there. The page is marked deleted
+	 * straight away, and a published page stays visible to readers until its
+	 * deletion is published. Everyone's unsaved drafts of the page go too,
+	 * since there is no file left to save them to.
+	 *
+	 * @throws NotFoundException
+	 * @throws \OCP\Files\NotPermittedException
+	 */
+	public function trash(Wiki $wiki, Page $page, string $userId): Page {
+		$file = $this->file($wiki, $page, $userId);
+		if (!$file->isDeletable()) {
+			throw new \OCP\Files\NotPermittedException('You do not have permission to delete this page');
+		}
+		WriteContext::run(Revision::SOURCE_WEB, 'Deleted page', function () use ($file) {
+			$file->delete();
+		});
+		// The file listener normally does this; doing it here too is a no-op
+		// when it already did.
+		$this->index->markDeleted($page);
+		$this->drafts->deleteByPageIds([$page->getId()]);
+		return $page;
+	}
+
 	public function restore(Wiki $wiki, Page $page, Revision $revision, string $userId): Page {
 		$content = $this->revisions->content($revision);
 		$message = 'Restored revision ' . $revision->getId();

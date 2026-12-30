@@ -23,6 +23,7 @@ use OCA\NextWiki\Service\PublishService;
 use OCA\NextWiki\Service\RevisionService;
 use OCA\NextWiki\Service\WikiService;
 use OCA\NextWiki\Util\PathUtil;
+use OCP\App\IAppManager;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -51,6 +52,7 @@ class ApiController extends Controller {
 		private PublishService $publisher,
 		private BlobStore $blobs,
 		private ExportService $exporter,
+		private IAppManager $apps,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -189,6 +191,7 @@ class ApiController extends Controller {
 				'head' => $this->revisions->head($page),
 				'published' => $published,
 				'draft' => $this->pages->getDraft($page, $this->uid()),
+				'trashbin' => $this->trashbin(),
 			];
 		});
 	}
@@ -226,6 +229,25 @@ class ApiController extends Controller {
 				'page' => $page,
 				'working' => $this->pages->working($wiki, $page, $this->uid()),
 				'head' => $this->revisions->head($page),
+			];
+		});
+	}
+
+	/**
+	 * Moves the page's file to the trash, or deletes it when the trash app
+	 * is off. Readers keep the published version until the deletion is
+	 * published.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'DELETE', url: '/api/wikis/{wikiId}/page')]
+	public function trashPage(int $wikiId, string $path): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path) {
+			$wiki = $this->editable($wikiId);
+			$page = $this->pages->trash($wiki, $this->pages->find($wiki, $path), $this->uid());
+			return [
+				'page' => $page,
+				'inTrash' => $this->trashbin(),
+				'published' => $page->getPublishedRevId() !== null,
 			];
 		});
 	}
@@ -641,6 +663,11 @@ class ApiController extends Controller {
 	 *
 	 * @throws ForbiddenException when the user may only read it
 	 */
+	/** Whether deleted files go to the Nextcloud trash for this user. */
+	private function trashbin(): bool {
+		return $this->apps->isEnabledForUser('files_trashbin');
+	}
+
 	private function editable(int $id): Wiki {
 		$wiki = $this->wiki($id);
 		$this->wikis->requireEditor($wiki, $this->uid());
