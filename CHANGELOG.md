@@ -1,4 +1,4 @@
-# Changelog for v0.1.0
+# Changelog for 0.1.0
 
 <!--
   Release notes for the next release. Write Markdown below this comment.
