@@ -103,6 +103,8 @@ export interface PageDetail {
 	head: Revision | null
 	published: { revision: Revision, content: string, public: boolean } | null
 	draft: Draft | null
+	/** Whether a deleted page goes to the Nextcloud trash for this user. */
+	trashbin?: boolean
 }
 
 export interface Conflict {
@@ -148,6 +150,8 @@ export const api = {
 		call<{ page: PageInfo, working: { content: string, etag: string }, head: Revision }>(axios.put(base(`/wikis/${id}/page`), { path, content, etag, message })),
 	publish: (id: number, path: string, message?: string, revisionId?: number) =>
 		call<{ page: PageInfo, public: boolean }>(axios.post(base(`/wikis/${id}/page/publish`), { path, message, revisionId })),
+	trashPage: (id: number, path: string) =>
+		call<{ page: PageInfo, inTrash: boolean, published: boolean }>(axios.delete(base(`/wikis/${id}/page`), { params: { path } })),
 	unpublish: (id: number, path: string) => call<{ page: PageInfo }>(axios.post(base(`/wikis/${id}/page/unpublish`), { path })),
 	revisions: (id: number, path: string) => call<{ revisions: Revision[] }>(axios.get(base(`/wikis/${id}/page/revisions`), { params: { path } })).then((r) => r.revisions),
 	revision: (id: number, path: string, revisionId: number) =>

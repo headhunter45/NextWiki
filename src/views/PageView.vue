@@ -89,6 +89,12 @@
 								</template>
 								{{ t('nextwiki', 'Show in Files') }}
 							</NcActionLink>
+							<NcActionButton v-if="canEdit && !detail.deleted" @click="trashOpen = true">
+								<template #icon>
+									<DeleteIcon :size="20" />
+								</template>
+								{{ detail.trashbin === false ? t('nextwiki', 'Delete page') : t('nextwiki', 'Move to trash') }}
+							</NcActionButton>
 						</NcActions>
 						<SideColumnToggle />
 					</div>
@@ -167,6 +173,16 @@
 			:path="detail.page.path"
 			@close="publishOpen = false"
 			@published="onPublished" />
+
+		<TrashPageDialog
+			v-if="trashOpen && detail"
+			:wiki-id="wikiId"
+			:path="detail.page.path"
+			:title="detail.page.title"
+			:published="!!detail.published"
+			:trashbin="detail.trashbin !== false"
+			@close="trashOpen = false"
+			@trashed="onTrashed" />
 	</div>
 </template>
 
@@ -183,6 +199,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import EyeOffIcon from 'vue-material-design-icons/EyeOff.vue'
 import FileDocumentIcon from 'vue-material-design-icons/FileDocument.vue'
 import FolderIcon from 'vue-material-design-icons/Folder.vue'
@@ -197,6 +214,7 @@ import MarkdownView from '../components/MarkdownView.vue'
 import PropertiesPanel from '../components/PropertiesPanel.vue'
 import PluginPanel from '../components/PluginPanel.vue'
 import PublishDialog from '../components/PublishDialog.vue'
+import TrashPageDialog from '../components/TrashPageDialog.vue'
 import { makeHelpers, onPluginsChanged, pageHeaders, panels, setCurrentPage } from '../plugins.ts'
 import SideColumnToggle from '../components/SideColumnToggle.vue'
 import { sideColumnOpen } from '../composables/layoutPrefs.ts'
@@ -218,6 +236,7 @@ const error = ref<string | null>(null)
 const notFound = ref(false)
 const version = ref<'published' | 'working' | 'changes'>('published')
 const publishOpen = ref(false)
+const trashOpen = ref(false)
 const properties = ref<Record<string, unknown>>({})
 const headings = ref<Heading[]>([])
 
@@ -362,6 +381,21 @@ async function onPublished() {
 	await reload()
 	await refreshPages()
 	setMode('read')
+}
+
+/**
+ * A published page stays on screen, marked as deleted, with Publish to take it
+ * down for readers. An unpublished page is gone, so go to the wiki's home.
+ */
+async function onTrashed(published: boolean) {
+	trashOpen.value = false
+	await refreshPages()
+	if (published) {
+		setMode('read')
+		await reload()
+	} else {
+		router.push({ name: 'wiki', params: { wikiId: props.wikiId } })
+	}
 }
 
 async function unpublish() {

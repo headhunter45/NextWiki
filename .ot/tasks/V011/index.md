@@ -20,7 +20,7 @@ The next release after 0.1.0. Tom's priorities for it, from Dec 30.
 
 ## Subtasks & Deliverables
 
-- [ ] Trash a page from the wiki
+- [x] Trash a page from the wiki
 - [ ] Keep the right sidebar closed unless the page has state
 - [ ] Give the right sidebar its own column and scrolling
 
