@@ -4,7 +4,7 @@
 # Helpers for CHANGELOG.md, the source of truth for release notes.
 #
 # CHANGELOG.md starts with a first-level header naming the release it describes:
-#   # Changelog for v1.2.3
+#   # Changelog for 1.2.3
 # followed by Markdown release notes. HTML comments are ignored.
 #
 # Usage:
@@ -17,7 +17,7 @@
 #                                          package-lock.json and appinfo/info.xml. The version
 #                                          defaults to the latest release + 0.0.1.
 #                                          Refuses if the current notes have not been
-#                                          released (no v<version> tag), unless --force.
+#                                          released (no <version> tag), unless --force.
 # CHANGELOG_FILE overrides the file (default: <project root>/CHANGELOG.md).
 set -euo pipefail
 
@@ -26,7 +26,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CHANGELOG_FILE="${CHANGELOG_FILE:-$PROJECT_ROOT/CHANGELOG.md}"
 
 die() { echo "changelog: $*" >&2; exit 1; }
-[[ -f "$CHANGELOG_FILE" ]] || die "$CHANGELOG_FILE does not exist. Create it with a '# Changelog for v<version>' header."
+[[ -f "$CHANGELOG_FILE" ]] || die "$CHANGELOG_FILE does not exist. Create it with a '# Changelog for <version>' header."
 
 # Prints the first first-level header line, if any.
 header_line() { awk '/^# / { print; exit }' "$CHANGELOG_FILE"; }
@@ -34,9 +34,9 @@ header_line() { awk '/^# / { print; exit }' "$CHANGELOG_FILE"; }
 get_version() {
   local header version
   header="$(header_line)"
-  [[ -n "$header" ]] || die "$CHANGELOG_FILE has no first-level header ('# Changelog for v<version>')."
+  [[ -n "$header" ]] || die "$CHANGELOG_FILE has no first-level header ('# Changelog for <version>')."
   version="$(printf '%s\n' "$header" | sed -n -E 's/^# +[Cc]hangelog for +v?([^ ]+) *$/\1/p')"
-  [[ -n "$version" ]] || die "header '$header' does not look like '# Changelog for v<version>'."
+  [[ -n "$version" ]] || die "header '$header' does not look like '# Changelog for <version>'."
   printf '%s\n' "$version"
 }
 
@@ -70,9 +70,9 @@ notes() {
   printf '%s\n' "$out"
 }
 
-# Greatest v<major>.<minor>.<patch> tag reachable from HEAD, without the "v".
+# Greatest <major>.<minor>.<patch> release tag reachable from HEAD (older tags have a "v").
 latest_release() {
-  git -C "$PROJECT_ROOT" tag --merged HEAD | sed -n -E 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' \
+  git -C "$PROJECT_ROOT" tag --merged HEAD | sed -n -E 's/^v?([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' \
     | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1
 }
 
@@ -120,8 +120,10 @@ reset() {
   done
 
   current="$(get_version)"
-  if [[ "$force" != 1 ]] && ! git -C "$PROJECT_ROOT" rev-parse -q --verify "refs/tags/v$current" >/dev/null; then
-    die "v$current has not been tagged, so resetting would discard unreleased notes. Use --force if that is what you want."
+  if [[ "$force" != 1 ]] \
+    && ! git -C "$PROJECT_ROOT" rev-parse -q --verify "refs/tags/$current" >/dev/null \
+    && ! git -C "$PROJECT_ROOT" rev-parse -q --verify "refs/tags/v$current" >/dev/null; then
+    die "$current has not been tagged, so resetting would discard unreleased notes. Use --force if that is what you want."
   fi
 
   if [[ -z "$version" ]]; then
@@ -136,7 +138,7 @@ reset() {
   set_lock_version "$PROJECT_ROOT/package-lock.json" "$version"
   set_info_xml_version "$PROJECT_ROOT/appinfo/info.xml" "$version"
   cat > "$CHANGELOG_FILE" <<EOF
-# Changelog for v$version
+# Changelog for $version
 
 <!--
   Release notes for the next release. Write Markdown below this comment.
@@ -145,7 +147,7 @@ reset() {
 -->
 EOF
 
-  echo "Started v$version. Commit the changes, then tag that commit v$version-dev."
+  echo "Started $version. Commit the changes, then tag that commit $version-dev."
 }
 
 case "${1:-}" in
