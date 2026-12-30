@@ -2,9 +2,11 @@
 id: b8821d23-e858-4eef-b75c-b8aca1243161
 title: Keep Changes to publish fast with thousands of changes
 type: task
-status: triage
+status: planned
 size: medium
 created_at: 2026-12-30T14:47:04.047906+00:00
+updated_at: 2026-12-30T14:47:33.596189+00:00
+parent: 2b3bbd04-8150-4cac-85f9-bcbcd0545e8e
 author:
   name: Tom Hicks
   email: headhunter3@gmail.com

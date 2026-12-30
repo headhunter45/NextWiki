@@ -2,9 +2,11 @@
 id: a5853608-dee8-40c1-b7cf-cd93912ae124
 title: Publish many pages faster
 type: task
-status: triage
+status: planned
 size: medium
 created_at: 2026-12-30T14:47:04.261458+00:00
+updated_at: 2026-12-30T14:47:33.815734+00:00
+parent: 2b3bbd04-8150-4cac-85f9-bcbcd0545e8e
 author:
   name: Tom Hicks
   email: headhunter3@gmail.com
