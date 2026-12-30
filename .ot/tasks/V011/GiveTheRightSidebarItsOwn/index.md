@@ -2,9 +2,10 @@
 id: 9a0650c3-dc91-429f-b2fb-d1d593904bd2
 title: Give the right sidebar its own column and scrolling
 type: task
-status: planned
+status: completed
 size: medium
 created_at: 2026-12-30T12:43:28.498629+00:00
+updated_at: 2026-12-30T12:56:13.049422+00:00
 parent: 2b3bbd04-8150-4cac-85f9-bcbcd0545e8e
 author:
   name: Tom Hicks

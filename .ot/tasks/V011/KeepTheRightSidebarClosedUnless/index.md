@@ -2,9 +2,10 @@
 id: 32ea2d33-9373-4a34-b46b-f4615d712fe6
 title: Keep the right sidebar closed unless the page has state
 type: feature
-status: planned
+status: completed
 size: small
 created_at: 2026-12-30T12:43:28.134357+00:00
+updated_at: 2026-12-30T12:56:12.818608+00:00
 parent: 2b3bbd04-8150-4cac-85f9-bcbcd0545e8e
 author:
   name: Tom Hicks

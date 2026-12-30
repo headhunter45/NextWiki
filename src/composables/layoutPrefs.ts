@@ -26,8 +26,5 @@ function storedFlag(key: string, fallback: boolean): Ref<boolean> {
 	return flag
 }
 
-/** Whether the right-hand column beside a page or the editor is open. Shared and remembered. */
-export const sideColumnOpen = storedFlag('nextwiki:side-column-open', true)
-
 /** Whether a page's properties (frontmatter) are expanded, in the side column and the editor. */
 export const propertiesOpen = storedFlag('nextwiki:properties-open', true)

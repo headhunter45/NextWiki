@@ -8,7 +8,7 @@ Each wiki is a plain Obsidian vault folder in Nextcloud Files. The app adds what
 - **Edit, save, publish**, Confluence-style: readers see the published version; edits, renames and deletions wait for the next publish.
 - **Obsidian-style editing**: live preview, source and reading modes, `[[` autocomplete for pages, headings and blocks, and transclusion.
 - **Obsidian compatibility**: wikilinks, embeds, callouts, properties, tags and Bases (`.base` files, table and cards views), plus CSV and JSON data files as Bases sources.
-- **Plugins** through `window.NextWiki`: block renderers for directives, Bases card buttons, `obsidian://` link handlers, editor extensions and side panels.
+- **Plugins** through `window.NextWiki`: block renderers for directives, Bases card buttons, `obsidian://` link handlers, editor extensions and tabs in the right sidebar.
 - **Sharing through Nextcloud**: read-write share users edit and publish, read-only users read. Works in user folders and Team folders.
 - **Static site export** of the public pages into a folder outside the wiki, with sortable Bases tables. An optional live public site serves the same pages.
 

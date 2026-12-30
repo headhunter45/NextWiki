@@ -96,7 +96,6 @@
 								{{ detail.trashbin === false ? t('nextwiki', 'Delete page') : t('nextwiki', 'Move to trash') }}
 							</NcActionButton>
 						</NcActions>
-						<SideColumnToggle />
 					</div>
 				</header>
 
@@ -112,58 +111,27 @@
 					</button>
 				</div>
 
-				<div class="nw-page-body" :class="{ 'side-closed': !sideColumnOpen }">
-					<article class="nw-page-content">
-						<PluginPanel
-							v-for="header in headers"
-							:key="header.id + version"
-							:panel="{ ...header, title: '' }"
-							:page="shownPage"
-							:helpers="helpers"
-							class="nw-plugin-header" />
-						<DiffView v-if="version === 'changes' && detail.published && detail.working" :before="detail.published.content" :after="detail.working.content" />
-						<MarkdownView
-							v-else
-							:key="version"
-							:markdown="shownMarkdown"
-							:context="renderContext"
-							:base-rows="baseRows"
-							:load-base="loadBase"
-							:load-data="dataRecords"
-							:page="pluginPage"
-							:helpers="helpers"
-							@rendered="onRendered" />
-					</article>
-					<aside class="nw-page-aside" :inert="!sideColumnOpen">
-						<div class="nw-aside-inner">
-						<PluginPanel
-							v-for="panel in sidePanels"
-							:key="panel.id + version"
-							:panel="panel"
-							:page="shownPage"
-							:helpers="helpers" />
-						<PropertiesPanel v-if="Object.keys(properties).length" :properties="properties" />
-						<nav v-if="headings.length > 1" class="nw-toc">
-							<h3>{{ t('nextwiki', 'On this page') }}</h3>
-							<ul>
-								<li v-for="h in headings" :key="h.id" :style="{ paddingInlineStart: `${(h.depth - minDepth) * 12}px` }">
-									<a :href="`#${h.id}`">{{ h.text }}</a>
-								</li>
-							</ul>
-						</nav>
-						<div v-if="links.length" class="nw-backlinks">
-							<h3>{{ t('nextwiki', 'Linked from') }}</h3>
-							<ul>
-								<li v-for="page in links" :key="page.id">
-									<RouterLink :to="{ name: 'page', params: { wikiId, path: page.path } }">
-										{{ page.title }}
-									</RouterLink>
-								</li>
-							</ul>
-						</div>
-						</div>
-					</aside>
-				</div>
+				<article class="nw-page-content">
+					<PluginPanel
+						v-for="header in headers"
+						:key="header.id + version"
+						:panel="{ ...header, title: '' }"
+						:page="shownPage"
+						:helpers="helpers"
+						class="nw-plugin-header" />
+					<DiffView v-if="version === 'changes' && detail.published && detail.working" :before="detail.published.content" :after="detail.working.content" />
+					<MarkdownView
+						v-else
+						:key="version"
+						:markdown="shownMarkdown"
+						:context="renderContext"
+						:base-rows="baseRows"
+						:load-base="loadBase"
+						:load-data="dataRecords"
+						:page="pluginPage"
+						:helpers="helpers"
+						@rendered="onRendered" />
+				</article>
 			</template>
 		</template>
 
@@ -211,13 +179,11 @@ import { ApiError, api, type PageDetail, type PageInfo } from '../api.ts'
 import DiffView from '../components/DiffView.vue'
 import FileViewer from '../components/FileViewer.vue'
 import MarkdownView from '../components/MarkdownView.vue'
-import PropertiesPanel from '../components/PropertiesPanel.vue'
 import PluginPanel from '../components/PluginPanel.vue'
 import PublishDialog from '../components/PublishDialog.vue'
 import TrashPageDialog from '../components/TrashPageDialog.vue'
 import { makeHelpers, onPluginsChanged, pageHeaders, panels, setCurrentPage } from '../plugins.ts'
-import SideColumnToggle from '../components/SideColumnToggle.vue'
-import { sideColumnOpen } from '../composables/layoutPrefs.ts'
+import { settleSidebar, sidebarView } from '../sidebar.ts'
 import { appContext } from '../context.ts'
 import type { Heading } from '../render/index.ts'
 import { backlinks, baseRows, canEdit, dataRecords, forgetData, openWiki, pluginPages, refreshPages, state, updatePage } from '../store.ts'
@@ -346,7 +312,27 @@ const headers = computed(() => (pluginVersion.value >= 0 ? pageHeaders(shownPage
 watchEffect(() => setCurrentPage({ ...shownPage.value, helpers: helpers.value }))
 onBeforeUnmount(() => setCurrentPage(null))
 const links = computed<PageInfo[]>(() => (state.current ? backlinks(props.path) : []))
-const minDepth = computed(() => Math.min(...headings.value.map((h) => h.depth)))
+// The editor fills the sidebar itself; history shows none.
+watchEffect(() => {
+	if (mode.value === 'edit') {
+		return
+	}
+	sidebarView.value = detail.value && mode.value === 'read'
+		? {
+				title: displayTitle.value,
+				subtitle: detail.value.page.path,
+				page: shownPage.value,
+				helpers: helpers.value,
+				panels: sidePanels.value,
+				properties: properties.value,
+				headings: headings.value,
+				links: links.value,
+			}
+		: null
+})
+onBeforeUnmount(() => {
+	sidebarView.value = null
+})
 
 const publicUrl = computed(() => {
 	const wiki = state.current?.wiki
@@ -366,6 +352,8 @@ const filesUrl = computed(() => {
 function onRendered(result: { frontmatter: Record<string, unknown>, headings: Heading[] }) {
 	properties.value = result.frontmatter
 	headings.value = result.headings
+	// Once per page: open the sidebar if a panel asks to, for this page's properties.
+	settleSidebar(`${props.wikiId}:${props.path}`, sidePanels.value, shownPage.value)
 }
 
 function loadBase(path: string) {

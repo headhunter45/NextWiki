@@ -28,7 +28,7 @@ function start() {
 		cardActions: [/* buttons on Bases cards */],
 		protocolHandlers: { 'my-plugin': (params, helpers) => { /* obsidian://my-plugin?... */ } },
 		editorExtensions: [/* CodeMirror extensions */],
-		panels: [/* side panels */],
+		panels: [/* tabs or sections in the right sidebar */],
 		pageHeaders: [/* bars above a page's content */],
 	})
 }
@@ -37,6 +37,27 @@ else window.addEventListener('nextwiki:ready', start, { once: true })
 ```
 
 Build it as a single script (IIFE). Use `window.NextWiki.codemirror` instead of bundling CodeMirror, so editor extensions share the editor's instances.
+
+## The sidebar
+
+NextWiki owns the right sidebar, beside the page like the navigation on the left. Its first tab, **Page**, shows the page's properties, its outline and the pages that link to it. Each of a plugin's `panels` becomes a tab of its own:
+
+```ts
+const stateTab = {
+	id: 'my-state',
+	title: 'State',
+	icon: '<svg viewBox="0 0 24 24">…</svg>', // optional; a puzzle piece without it
+	order: 20, // optional; Page is 0 and plugin tabs default to 10
+	when: (page) => true, // optional; shows on every page without it
+	// Optional: open the sidebar on this tab when such a page opens.
+	autoOpen: (page) => typeof page.frontmatter.state === 'object' && page.frontmatter.state !== null,
+	mount(el, ctx) { /* draw into el; return a cleanup function */ },
+}
+```
+
+Set `placement: 'page'` to draw the panel as a section at the top of the Page tab instead of a tab of its own.
+
+The sidebar starts closed. When a page opens, it opens by itself only if one of the panels that show for that page returns true from `autoOpen`, and it then shows that panel's tab. After that it stays as the reader leaves it until they open another page. The same panels show while editing, for the text being edited.
 
 Writes go through `helpers.setProperties`, which changes only the given frontmatter keys, records a revision marked "plugin", and stays in the working copy until the next publish. Readers and the published view get `canWrite: false`; keep their changes in the browser.
 
