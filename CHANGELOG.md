@@ -26,3 +26,6 @@
 - Changes to publish stays quick with thousands of changes: it draws only the rows in
   view, and ticking a box or typing a message no longer redraws the whole list.
   Shift-click selects a range.
+- Publishing many changes at once is faster: the file list, the wiki folder and
+  attachments linked from several pages are fetched once per publish, and pages
+  are written 100 to a database transaction.

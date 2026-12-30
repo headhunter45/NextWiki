@@ -168,7 +168,7 @@ export const api = {
 	publishedFileUrl: (id: number, page: string, path: string) => `${base(`/wikis/${id}/published-file`)}?page=${encodeURIComponent(page)}&path=${encodeURIComponent(path)}`,
 	pending: (id: number) => call<{ pending: Array<{ page: PageInfo, change: PendingChange }> }>(axios.get(base(`/wikis/${id}/pending`))).then((r) => r.pending),
 	publishMany: (id: number, pageIds: number[], message?: string) =>
-		call<{ published: number, pages: PageInfo[] }>(axios.post(base(`/wikis/${id}/publish`), { pageIds, message })),
+		call<{ published: number, pageIds: number[] }>(axios.post(base(`/wikis/${id}/publish`), { pageIds, message })),
 	setProperties: (id: number, path: string, patch: Record<string, unknown>, message?: string) =>
 		call<{ page: PageInfo, working: { content: string, etag: string }, head: Revision }>(axios.put(base(`/wikis/${id}/page/properties`), { path, patch: JSON.stringify(patch), message })),
 	script: (id: number, path: string) => call<{ path: string, hash: string, approved: boolean, content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })),
