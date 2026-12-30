@@ -11,3 +11,12 @@
 - Release builds that can be signed and published to the Nextcloud app store.
 - Move a page to the Nextcloud trash from its page menu. Readers keep the published
   page until the deletion is published.
+
+## Changed
+
+- The right sidebar sits beside the page like the navigation on the left, with
+  its own scrolling, and the page uses the width it has. It starts closed and
+  opens by itself only when a plugin asks, such as a state inspector on a page
+  with state. Its Page tab holds properties, the outline and links to the page,
+  and plugins can add tabs of their own.
+

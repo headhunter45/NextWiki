@@ -70,6 +70,7 @@
 		<NcAppContent>
 			<RouterView />
 		</NcAppContent>
+		<WikiSidebar />
 		<NewPageDialog v-if="newPageOpen && state.current" :wiki-id="state.current.wiki.id" @close="newPageOpen = false" />
 		<WikiSettings v-if="settingsOpen && state.current" :wiki="state.current.wiki" @close="settingsOpen = false" />
 	</NcContent>
@@ -96,6 +97,7 @@ import NewPageDialog from './components/NewPageDialog.vue'
 import PageTree from './components/PageTree.vue'
 import PluginStatusList from './components/PluginStatusList.vue'
 import WikiSettings from './components/WikiSettings.vue'
+import WikiSidebar from './components/WikiSidebar.vue'
 import { canEdit, loadWikis, openWiki, state, visiblePages } from './store.ts'
 
 const route = useRoute()
