@@ -71,5 +71,14 @@
 		"vite": "^7.3.8",
 		"vitest": "^5.1.2",
 		"vue-tsc": "^3.4.5"
+	},
+	"overrides": {
+		"webdav": {
+			"minimatch": "^11.0.25"
+		},
+		"katex": "$katex",
+		"@vue/language-core": {
+			"minimatch": "^11.0.25"
+		}
 	}
 }
