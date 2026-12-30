@@ -108,16 +108,58 @@
 }
 
 /* Changes to publish */
-.nw-changes-group ul {
-	list-style: none;
-	padding: 0;
+.nw-changes-toolbar {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-bottom: 8px;
 }
-.nw-changes-group li {
+.nw-change-check {
+	display: inline-flex;
+	gap: 8px;
+	align-items: center;
+	min-width: 0;
+	cursor: pointer;
+}
+.nw-change-check input {
+	margin: 0;
+	width: 18px;
+	height: 18px;
+	flex: none;
+}
+/* Every line is 40px tall; ChangesView's LINE_HEIGHT must match. */
+.nw-changes-list {
+	overflow-y: auto;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 8px);
+	contain: strict;
+}
+.nw-changes-spacer { position: relative; }
+.nw-changes-window { position: absolute; inset-inline: 0; top: 0; will-change: transform; }
+.nw-change-row, .nw-changes-heading {
+	box-sizing: border-box;
+	height: 40px;
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	flex-wrap: wrap;
+	padding: 0 12px;
+	margin: 0;
+	white-space: nowrap;
+	overflow: hidden;
 }
+.nw-changes-heading {
+	font-size: 1em;
+	font-weight: bold;
+	background: var(--color-background-dark);
+}
+.nw-change-title, .nw-change-path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.nw-change-check { flex: 0 1 auto; max-width: 45%; }
+.nw-change-path { flex: 1 1 auto; min-width: 0; }
+.nw-change-open { flex: none; }
 .nw-changes-publish {
 	display: flex;
 	gap: 12px;

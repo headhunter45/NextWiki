@@ -20,3 +20,9 @@
   opens by itself only when a plugin asks, such as a state inspector on a page
   with state. Its Page tab holds properties, the outline and links to the page,
   and plugins can add tabs of their own.
+
+## Fixed
+
+- Changes to publish stays quick with thousands of changes: it draws only the rows in
+  view, and ticking a box or typing a message no longer redraws the whole list.
+  Shift-click selects a range.
