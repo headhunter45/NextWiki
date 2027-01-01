@@ -19,6 +19,7 @@ use OCA\NextWiki\Service\ForbiddenException;
 use OCA\NextWiki\Service\IndexService;
 use OCA\NextWiki\Service\NotFoundException;
 use OCA\NextWiki\Service\PageService;
+use OCA\NextWiki\Service\PublishJobService;
 use OCA\NextWiki\Service\PublishService;
 use OCA\NextWiki\Service\RevisionService;
 use OCA\NextWiki\Service\WikiService;
@@ -50,6 +51,7 @@ class ApiController extends Controller {
 		private PageService $pages,
 		private RevisionService $revisions,
 		private PublishService $publisher,
+		private PublishJobService $publishJobs,
 		private BlobStore $blobs,
 		private ExportService $exporter,
 		private IAppManager $apps,
@@ -273,10 +275,14 @@ class ApiController extends Controller {
 	public function pending(int $wikiId): JSONResponse {
 		return $this->handle(function () use ($wikiId) {
 			$wiki = $this->wiki($wikiId);
-			return ['pending' => array_map(fn ($item) => [
-				'page' => $item['page'],
-				'change' => $item['change'],
-			], $this->publisher->pending($wiki))];
+			return [
+				'pending' => array_map(fn ($item) => [
+					'page' => $item['page'],
+					'change' => $item['change'],
+				], $this->publisher->pending($wiki)),
+				// Large publishes still running, so their pages show as publishing.
+				'jobs' => $this->publishJobs->active($wiki),
+			];
 		});
 	}
 
@@ -291,9 +297,23 @@ class ApiController extends Controller {
 		return $this->handle(function () use ($wikiId, $pageIds, $message) {
 			$wiki = $this->editable($wikiId);
 			$ids = array_values(array_filter(array_map('intval', $pageIds), fn ($id) => $id > 0));
-			$published = $this->publisher->publishMany($wiki, $ids, $message, $this->uid());
-			// Ids only: sending thousands of whole pages back is slow, and the list doesn't need them.
-			return ['published' => count($published), 'pageIds' => $published];
+			// Small batches answer with the published ids; large ones with a
+			// publish job that carries on in the background.
+			return $this->publishJobs->start($wiki, $ids, $message, $this->uid());
+		});
+	}
+
+	/**
+	 * Publishes the next chunk of a publish job and returns its progress. An
+	 * open Changes to publish page calls this to move the job along and show
+	 * how far it is; the background job does the same without it.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/publish-jobs/{jobId}')]
+	public function stepPublishJob(int $wikiId, int $jobId): JSONResponse {
+		return $this->handle(function () use ($wikiId, $jobId) {
+			$wiki = $this->editable($wikiId);
+			return ['job' => $this->publishJobs->step($this->publishJobs->get($wiki, $jobId))];
 		});
 	}
 

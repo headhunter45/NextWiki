@@ -42,6 +42,22 @@ export interface ExportNavNode {
 
 export type PendingChange = 'new' | 'edited' | 'moved' | 'deleted'
 
+/** A large publish that runs in chunks on the server. */
+export interface PublishJob {
+	id: number
+	wikiId: number
+	state: 'queued' | 'running' | 'done' | 'failed'
+	total: number
+	done: number
+	published: number
+	error: string | null
+	/** Pages still to publish. */
+	pageIds: number[]
+}
+
+/** What publishing answers: the published pages, or a job for a large batch. */
+export type PublishResult = { published: number, pageIds: number[] } | { job: PublishJob }
+
 export interface ObsidianSettings {
 	attachmentFolderPath: string
 	useMarkdownLinks: boolean
@@ -166,9 +182,10 @@ export const api = {
 	exportWrite: (id: number, body: { pages: Record<string, { html: string }>, nav: ExportNavNode[], data: Record<string, string>, search: string }) =>
 		call<{ result: { written: number, unchanged: number, removed: number, pages: number, folder: string } }>(axios.post(base(`/wikis/${id}/export`), body)).then((r) => r.result),
 	publishedFileUrl: (id: number, page: string, path: string) => `${base(`/wikis/${id}/published-file`)}?page=${encodeURIComponent(page)}&path=${encodeURIComponent(path)}`,
-	pending: (id: number) => call<{ pending: Array<{ page: PageInfo, change: PendingChange }> }>(axios.get(base(`/wikis/${id}/pending`))).then((r) => r.pending),
+	pending: (id: number) => call<{ pending: Array<{ page: PageInfo, change: PendingChange }>, jobs?: PublishJob[] }>(axios.get(base(`/wikis/${id}/pending`))).then((r) => ({ items: r.pending, jobs: r.jobs ?? [] })),
 	publishMany: (id: number, pageIds: number[], message?: string) =>
-		call<{ published: number, pageIds: number[] }>(axios.post(base(`/wikis/${id}/publish`), { pageIds, message })),
+		call<PublishResult>(axios.post(base(`/wikis/${id}/publish`), { pageIds, message })),
+	stepPublishJob: (id: number, jobId: number) => call<{ job: PublishJob }>(axios.post(base(`/wikis/${id}/publish-jobs/${jobId}`))).then((r) => r.job),
 	setProperties: (id: number, path: string, patch: Record<string, unknown>, message?: string) =>
 		call<{ page: PageInfo, working: { content: string, etag: string }, head: Revision }>(axios.put(base(`/wikis/${id}/page/properties`), { path, patch: JSON.stringify(patch), message })),
 	script: (id: number, path: string) => call<{ path: string, hash: string, approved: boolean, content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })),

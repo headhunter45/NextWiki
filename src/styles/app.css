@@ -313,3 +313,14 @@
 	font-size: 0.85em;
 	cursor: pointer;
 }
+
+/* A large publish running on the server */
+.nw-changes-progress {
+	max-width: 700px;
+	margin-bottom: 16px;
+	padding: 12px 16px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 8px);
+}
+.nw-changes-progress p { margin: 0 0 8px; }
+.nw-changes-progress p:last-child { margin: 8px 0 0; }

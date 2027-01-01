@@ -16,7 +16,7 @@
 - Obsidian syntax: wikilinks, embeds, callouts, properties, tags and Bases
 - Access from Nextcloud shares, in user folders and Team folders
 - A static site export of the public pages]]></description>
-	<version>0.1.0</version>
+	<version>0.1.1</version>
 	<licence>agpl</licence>
 	<author mail="headhunter3@gmail.com">Tom Hicks</author>
 	<namespace>NextWiki</namespace>

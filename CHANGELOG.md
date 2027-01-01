@@ -14,6 +14,10 @@
 - Changes to publish can show changes in their folders. Ticking a folder selects
   every change below it, folders open and close, and each page shows what kind
   of change it has. The list or folder choice is remembered.
+- Publishing more than 200 changes at once runs on the server in chunks of 100.
+  Changes to publish shows a progress bar and leaves those pages out of the list
+  until they are done, and the publish carries on in the background if you leave
+  the page. Updating to this version adds a database table, so run `occ upgrade`.
 
 ## Changed
 
