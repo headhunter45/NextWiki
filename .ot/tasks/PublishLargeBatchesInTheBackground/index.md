@@ -14,19 +14,6 @@ tags:
 
 # Publish large batches in the background
 
-## Summary
-
-Describe the user-facing feature or enhancement.
-
-## Requirements
-
-- [ ] Requirement 1
-- [ ] Requirement 2
-
-## Design / Technical Notes
-
-Architecture decisions and technical implementation details.
-
 ## Overview
 Publishing thousands of changes at once runs in one web request, so it depends on PHP and proxy time limits, and the page gives no sign of progress. Run large publishes as a Nextcloud background job, and keep the person informed on Changes to publish until it finishes.
 
