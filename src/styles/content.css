@@ -129,3 +129,14 @@
 	padding: 2px 10px;
 	margin: 0;
 }
+
+/* Bases list view */
+.nw-base-list ul, .nw-base-list ol { margin: 4px 0 8px; padding-inline-start: 24px; }
+.nw-base-list ul { list-style: disc; }
+.nw-base-list ol { list-style: decimal; }
+.nw-base-list ul.nw-base-list--plain { list-style: none; padding-inline-start: 0; }
+.nw-base-list li { margin: 2px 0; }
+.nw-base-list .nw-base-list-properties { list-style: none; padding-inline-start: 16px; margin: 2px 0 4px; font-size: 0.95em; }
+.nw-base-list-heading { font-weight: 600; margin-top: 8px; }
+.nw-base-list-actions { display: inline-flex; gap: 4px; margin-inline-start: 8px; }
+

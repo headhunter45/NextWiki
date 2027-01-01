@@ -56,6 +56,42 @@
 				</template>
 			</div>
 
+			<!-- List: one item per row, its first property as the link and the rest after it. -->
+			<div v-else-if="result.viewType === 'list'" class="nw-base-list">
+				<template v-for="(group, gi) in result.groups" :key="gi">
+					<div v-if="group.key" class="nw-base-list-heading">
+						{{ group.key.text || t('nextwiki', '(empty)') }}
+					</div>
+					<component :is="result.view.markers === 'number' ? 'ol' : 'ul'" :class="{ 'nw-base-list--plain': result.view.markers === 'none' }">
+						<li v-for="row in group.rows" :key="row.path" :data-path="row.path">
+							<template v-for="(column, ci) in listColumns" :key="column.id">
+								<template v-if="ci === 0">
+									<a v-if="rowLink(row)" :href="rowLink(row)!" class="nw-base-list-title">{{ row.cells[column.id]?.text || rowName(row.path) }}</a>
+									<span v-else class="nw-base-list-title">{{ row.cells[column.id]?.text }}</span>
+								</template>
+								<template v-else-if="!result.view.indentProperties && row.cells[column.id]?.text">
+									<span class="nw-muted">{{ result.view.separator ?? ' · ' }}</span>
+									<BaseCell :cell="row.cells[column.id]" :link="hrefFor" />
+								</template>
+							</template>
+							<ul v-if="result.view.indentProperties && listColumns.length > 1" class="nw-base-list-properties">
+								<template v-for="column in listColumns.slice(1)" :key="column.id">
+									<li v-if="row.cells[column.id]?.text">
+										<span class="nw-muted">{{ column.label }}:</span>
+										<BaseCell :cell="row.cells[column.id]" :link="hrefFor" />
+									</li>
+								</template>
+							</ul>
+							<span v-if="actionsFor(row).length" class="nw-card-actions nw-base-list-actions">
+								<button v-for="action in actionsFor(row)" :key="action.id" type="button" @click="run(action, row)">
+									{{ action.label }}
+								</button>
+							</span>
+						</li>
+					</component>
+				</template>
+			</div>
+
 			<div v-else class="nw-base-scroll">
 				<table>
 					<thead>
@@ -227,6 +263,8 @@ function actionsFor(row: ResultRow): CardAction[] {
 	return props.helpers ? cardActions(cardRow(row)) : []
 }
 
+/** Columns shown in the list view: all but a cards image column. */
+const listColumns = computed(() => (result.value?.columns ?? []).filter((c) => !isImageColumn(c.id)))
 const hasActions = computed(() => !!props.helpers && (result.value?.groups ?? []).some((g) => g.rows.some((r) => actionsFor(r).length > 0)))
 
 async function run(action: CardAction, row: ResultRow) {

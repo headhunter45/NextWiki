@@ -24,6 +24,9 @@
   the same way.
 - Nextcloud's search finds wiki pages by title, path or tag. Editors find pages as
   they are, and readers find only published pages.
+- Bases list views: each result is a list item with its first property as the link
+  and the rest after it. The view can set `markers` (bullet, number or none),
+  `separator`, and `indentProperties` to put each property on its own line.
 
 ## Changed
 

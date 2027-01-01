@@ -37,6 +37,12 @@ export interface ViewSpec {
 	summaries?: Record<string, string>
 	/** Cards view: the property that holds each card's image. */
 	image?: string
+	/** List view: bullets (the default), numbers or no markers. */
+	markers?: 'bullet' | 'number' | 'none'
+	/** List view: what goes between properties on one line (default " · "). */
+	separator?: string
+	/** List view: show each property on its own line under the item. */
+	indentProperties?: boolean
 }
 
 export interface BaseSpec {
@@ -85,7 +91,7 @@ export interface BaseResult {
 	errors: string[]
 }
 
-export const SUPPORTED_VIEW_TYPES = ['table', 'cards']
+export const SUPPORTED_VIEW_TYPES = ['table', 'cards', 'list']
 
 export function parseBase(source: string): BaseSpec {
 	const parsed = parseYaml(source)

@@ -124,11 +124,18 @@ views:
 		expect(result.errors).toEqual([])
 	})
 
-	it('groups and flags unsupported view types', () => {
+	it('groups a list view', () => {
 		const result = evaluateBase(base, rows, { view: 'By status', now })
-		expect(result.supportedType).toBe(false)
+		expect(result.viewType).toBe('list')
+		expect(result.supportedType).toBe(true)
 		expect(result.groups.map((g) => g.key?.text)).toEqual(['active', 'done'])
 		expect(result.groups[0].rows.length).toBe(2)
+	})
+
+	it('flags view types it cannot draw', () => {
+		const result = evaluateBase(parseBase('views:\n  - type: map\n    name: Places\n'), rows, { now })
+		expect(result.viewType).toBe('map')
+		expect(result.supportedType).toBe(false)
 	})
 
 	it('supports or/not filters and this', () => {
