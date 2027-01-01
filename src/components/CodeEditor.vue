@@ -7,8 +7,8 @@
 </template>
 
 <script setup lang="ts">
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { bracketMatching, syntaxHighlighting } from '@codemirror/language'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
@@ -16,6 +16,7 @@ import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { propertiesOpen } from '../composables/layoutPrefs.ts'
+import { type FormatAction, formatSpec } from '../editor/format.ts'
 import { frontmatterFolding, setFrontmatterFolded } from '../editor/frontmatterFold.ts'
 import { frontmatterSyntax } from '../editor/frontmatterSyntax.ts'
 import { linkCompletion, linkHover, type LinkSources } from '../editor/links.ts'
@@ -120,6 +121,24 @@ onMounted(() => {
 	setFrontmatterFolded(view, !propertiesOpen.value)
 	view.focus()
 })
+
+/** Applies a toolbar action and keeps the keyboard open. */
+function format(action: FormatAction | 'undo' | 'redo') {
+	if (!view) {
+		return
+	}
+	if (action === 'undo' || action === 'redo') {
+		(action === 'undo' ? undo : redo)(view)
+	} else {
+		view.dispatch(view.state.update(formatSpec(view.state, action), { scrollIntoView: true, userEvent: 'input.format' }))
+		if (action === 'link') {
+			startCompletion(view)
+		}
+	}
+	view.focus()
+}
+
+defineExpose({ format, insertFiles })
 
 watch(() => props.mode, (mode) => {
 	view?.dispatch({ effects: [setLivePreview.of(mode === 'live'), gutter.reconfigure(mode === 'source' ? lineNumbers() : [])] })

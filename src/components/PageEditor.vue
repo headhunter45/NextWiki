@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div class="nw-editor">
+	<div class="nw-editor" :class="{ 'is-narrow': narrow }">
 		<div class="nw-editor-toolbar">
 			<h2>{{ t('nextwiki', 'Editing {title}', { title: detail.page.title }) }}</h2>
 			<span class="nw-muted nw-editor-state">{{ stateText }}</span>
@@ -26,7 +26,7 @@
 					{{ t('nextwiki', 'Save') }}
 				</NcButton>
 				<NcButton variant="primary" :disabled="saving" @click="saveAndPublish">
-					{{ t('nextwiki', 'Save and publish') }}
+					{{ narrow ? t('nextwiki', 'Publish') : t('nextwiki', 'Save and publish') }}
 				</NcButton>
 			</div>
 		</div>
@@ -45,9 +45,24 @@
 		<NcNoteCard v-if="mergeNote" :type="mergeConflicts ? 'warning' : 'info'" :text="mergeNote" />
 		<NcNoteCard v-if="error" type="error" :text="error" />
 
-		<div class="nw-editor-panes" :class="{ 'with-preview': editorMode === 'source', 'reading': editorMode === 'reading' }">
+		<div v-if="narrow && editorMode === 'source'" class="nw-version-switch nw-phone-panes" role="tablist">
+			<button :class="{ active: phonePane === 'source' }" role="tab" @click="phonePane = 'source'">
+				{{ t('nextwiki', 'Markdown') }}
+			</button>
+			<button :class="{ active: phonePane === 'preview' }" role="tab" @click="phonePane = 'preview'">
+				{{ t('nextwiki', 'Preview') }}
+			</button>
+		</div>
+
+		<div class="nw-editor-panes" :class="{ 'with-preview': editorMode === 'source' && !narrow, 'reading': editorMode === 'reading' }">
+			<FormatBar
+				v-if="narrow && showSource"
+				:can-attach="true"
+				@format="codeEditor?.format($event)"
+				@files="codeEditor?.insertFiles($event)" />
 			<CodeEditor
-				v-show="editorMode !== 'reading'"
+				v-show="showSource"
+				ref="codeEditor"
 				v-model="content"
 				class="nw-editor-source"
 				:mode="editorMode === 'source' ? 'source' : 'live'"
@@ -57,7 +72,7 @@
 				:on-file="uploadFile"
 				:placeholder-text="t('nextwiki', 'Write markdown here. Type [[ to link to another page.')"
 				@save="save()" />
-			<div v-if="editorMode !== 'live'" class="nw-editor-preview">
+			<div v-if="showPreview" class="nw-editor-preview">
 				<MarkdownView
 					:markdown="debouncedContent"
 					:context="previewContext"
@@ -94,7 +109,9 @@ import { parseProperties, splitFrontmatter } from '../render/frontmatter.ts'
 import { baseRows, dataRecords, forgetData, pluginPages, resolver, state, updatePage } from '../store.ts'
 import { settleSidebar, sidebarView } from '../sidebar.ts'
 import { relative } from '../time.ts'
+import { useNarrow } from '../composables/narrow.ts'
 import CodeEditor from './CodeEditor.vue'
+import FormatBar from './FormatBar.vue'
 import MarkdownView from './MarkdownView.vue'
 import PublishDialog from './PublishDialog.vue'
 
@@ -113,6 +130,12 @@ const mergeNote = ref<string | null>(null)
 const mergeConflicts = ref(0)
 const publishOpen = ref(false)
 const editorMode = ref<'live' | 'source' | 'reading'>((localStorage.getItem('nextwiki.editorMode') as 'live' | 'source' | null) ?? 'live')
+const narrow = useNarrow()
+/** On phones, Source mode shows the markdown or the preview, one at a time. */
+const phonePane = ref<'source' | 'preview'>('source')
+const codeEditor = ref<InstanceType<typeof CodeEditor> | null>(null)
+const showSource = computed(() => editorMode.value !== 'reading' && !(narrow.value && editorMode.value === 'source' && phonePane.value === 'preview'))
+const showPreview = computed(() => editorMode.value === 'reading' || (editorMode.value === 'source' && (!narrow.value || phonePane.value === 'preview')))
 watch(editorMode, (m) => {
 	if (m !== 'reading') {
 		localStorage.setItem('nextwiki.editorMode', m)

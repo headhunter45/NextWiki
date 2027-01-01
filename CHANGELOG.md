@@ -24,6 +24,9 @@
 - Share links in the wiki settings show the published pages of the whole wiki or
   one folder to anyone with the link, with an optional password and expiry date.
   They work even when the public site is off, and never show the working copy.
+- The editor fits phones: one pane at a time, a toolbar that stays at the top, and
+  a format bar for bold, italic, headings, lists, checklists, page links, photos
+  and files, and undo.
 - Adding a wiki no longer waits for every page to be read. The wiki opens at once,
   its pages are read 100 at a time in the background, and the wiki shows how far it
   is, with pages appearing as they are read. Reindexing from the wiki settings works

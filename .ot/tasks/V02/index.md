@@ -30,7 +30,7 @@ Triaged with Tom on 2027-01-01, in working order:
 - [x] Plugins write rows to data files (medium; Tom's asset attempts)
 - [x] Conflict-copy banner and merge view (medium)
 - [x] Share links with passwords (medium)
-- [ ] Editor layout for phones (small)
+- [x] Editor layout for phones (small)
 - [ ] 3D model viewer for glTF and STL (medium; lazy-loaded)
 
 ## Overview

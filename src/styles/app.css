@@ -374,3 +374,23 @@
 .nw-index-progress p { margin: 0 0 8px; }
 .nw-index-progress p:last-child { margin: 8px 0 0; }
 .nw-conflict-banner p { margin-bottom: 8px; }
+
+/* Phones: one pane at a time, a sticky toolbar, no nested scrolling. */
+@media (max-width: 700px) {
+	.nw-editor-toolbar { position: sticky; top: 0; z-index: 10; background: var(--color-main-background); padding: 8px 0; gap: 8px; margin-bottom: 8px; }
+	.nw-editor-toolbar h2 { font-size: 1.1em; flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.nw-editor-state { flex: 1 1 auto; font-size: 0.9em; }
+	.nw-editor-buttons { flex: 1 1 100%; }
+	.nw-editor-buttons .nw-mode-switch { flex: 1 1 100%; }
+	.nw-editor-buttons .nw-mode-switch button { flex: 1; min-height: 44px; }
+	.nw-editor.is-narrow .nw-editor-panes { gap: 0; }
+	.nw-editor.is-narrow .nw-editor-source { border-radius: 0 0 var(--border-radius-large, 8px) var(--border-radius-large, 8px); }
+	.nw-code-editor .cm-editor { min-height: 55dvh; max-height: none; font-size: 16px; }
+	.nw-code-editor.is-live .cm-content { font-size: 16px; }
+	.nw-code-editor .cm-gutters { display: none; }
+	.nw-editor-preview { max-height: none; border-inline-start: 0; padding: 0; }
+	.nw-phone-panes { display: flex; margin-bottom: 8px; }
+	.nw-phone-panes button { flex: 1; min-height: 40px; }
+	.nw-page-header h1 { font-size: 1.5em; }
+	.nw-page-actions { flex-wrap: wrap; }
+}
