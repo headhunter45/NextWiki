@@ -131,6 +131,15 @@ export interface PageDetail {
 	draft: Draft | null
 	/** Whether a deleted page goes to the Nextcloud trash for this user. */
 	trashbin?: boolean
+	/** Conflicted copies the desktop client left beside the page, newest first (editors only). */
+	conflicts?: ConflictCopy[]
+}
+
+export interface ConflictCopy {
+	path: string
+	/** Unix seconds. */
+	mtime: number
+	size: number
 }
 
 export interface Conflict {
@@ -203,6 +212,10 @@ export const api = {
 		call<{ added: number }>(axios.post(base(`/wikis/${id}/data-rows`), { path, pointer, row: JSON.stringify(row), message })),
 	updateDataRows: (id: number, path: string, key: string, value: unknown, patch: Record<string, unknown>, pointer = '', message?: string) =>
 		call<{ updated: number }>(axios.put(base(`/wikis/${id}/data-rows`), { path, pointer, key, value: typeof value === 'string' ? value : JSON.stringify(value), patch: JSON.stringify(patch), message })),
+	conflictCopy: (id: number, path: string, copy: string) =>
+		call<{ path: string, content: string, mtime: number, base: string | null }>(axios.get(base(`/wikis/${id}/page/conflict`), { params: { path, copy } })),
+	resolveConflictCopy: (id: number, path: string, copy: string, content: string | null, etag: string | null) =>
+		call<{ page: PageInfo, working: { content: string, etag: string }, head: Revision, conflicts: ConflictCopy[] }>(axios.post(base(`/wikis/${id}/page/conflict`), { path, copy, content, etag })),
 	script: (id: number, path: string) => call<{ path: string, hash: string, approved: boolean, content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })),
 	approvedScript: (id: number, path: string) =>
 		call<{ content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })).then((r) => r.content).catch(() => null),

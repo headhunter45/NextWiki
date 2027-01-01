@@ -99,6 +99,23 @@
 					</div>
 				</header>
 
+				<NcNoteCard v-if="canEdit && detail.conflicts?.length" type="warning" class="nw-conflict-banner">
+					<p>
+						{{ n('nextwiki', 'The desktop client saved a conflicting copy of this page {when}, because two people changed it at once.', 'The desktop client saved {count} conflicting copies of this page, the newest {when}, because two people changed it at once.', detail.conflicts.length, { count: detail.conflicts.length, when: relative(detail.conflicts[0].mtime) }) }}
+					</p>
+					<NcButton @click="conflictCopy = detail.conflicts[0]">
+						{{ t('nextwiki', 'Compare and resolve') }}
+					</NcButton>
+				</NcNoteCard>
+				<ConflictCopyDialog
+					v-if="conflictCopy"
+					:wiki-id="wikiId"
+					:detail="detail"
+					:copy="conflictCopy"
+					:title="displayTitle"
+					@close="conflictCopy = null"
+					@resolved="onConflictResolved" />
+
 				<div v-if="canEdit && detail.published && detail.working && detail.page.unpublishedChanges" class="nw-version-switch" role="tablist">
 					<button :class="{ active: version === 'published' }" role="tab" @click="version = 'published'">
 						{{ t('nextwiki', 'Published') }}
@@ -156,7 +173,7 @@
 
 <script setup lang="ts">
 import { showError, showSuccess } from '@nextcloud/dialogs'
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
@@ -188,6 +205,8 @@ import { appContext } from '../context.ts'
 import type { Heading } from '../render/index.ts'
 import { backlinks, baseRows, canEdit, dataRecords, forgetData, openWiki, pluginPages, refreshPages, state, updatePage } from '../store.ts'
 import { relative } from '../time.ts'
+import ConflictCopyDialog from '../components/ConflictCopyDialog.vue'
+import type { ConflictCopy } from '../api.ts'
 
 const PageEditor = defineAsyncComponent(() => import('../components/PageEditor.vue'))
 const HistoryPanel = defineAsyncComponent(() => import('../components/HistoryPanel.vue'))
@@ -359,6 +378,14 @@ function onRendered(result: { frontmatter: Record<string, unknown>, headings: He
 
 function loadBase(path: string) {
 	return api.fileText(props.wikiId, path)
+}
+
+const conflictCopy = ref<ConflictCopy | null>(null)
+
+async function onConflictResolved() {
+	conflictCopy.value = null
+	forgetData()
+	await reload()
 }
 
 async function onSaved() {

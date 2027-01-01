@@ -13,6 +13,7 @@ use OCA\NextWiki\AppInfo\Application;
 use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\Wiki;
 use OCA\NextWiki\Service\BlobStore;
+use OCA\NextWiki\Service\ConflictCopyService;
 use OCA\NextWiki\Service\ConflictException;
 use OCA\NextWiki\Service\DataFileService;
 use OCA\NextWiki\Service\ExportService;
@@ -56,6 +57,7 @@ class ApiController extends Controller {
 		private PublishJobService $publishJobs,
 		private IndexJobService $indexJobs,
 		private DataFileService $dataFiles,
+		private ConflictCopyService $conflictCopies,
 		private BlobStore $blobs,
 		private ExportService $exporter,
 		private IAppManager $apps,
@@ -198,8 +200,12 @@ class ApiController extends Controller {
 			$wiki = $this->wiki($wikiId);
 			$page = $this->pages->findIncludingDeleted($wiki, $path);
 			$working = null;
+			$conflicts = [];
 			if ($page->getDeletedAt() === null) {
 				$working = $this->pages->working($wiki, $page, $this->uid());
+				if (($wiki->getAccess() ?? $this->wikis->access($wiki, $this->uid())) === WikiService::ACCESS_EDIT) {
+					$conflicts = $this->conflictCopies->copies($wiki, $page, $this->uid());
+				}
 			}
 			$published = null;
 			if ($page->getPublishedRevId() !== null) {
@@ -218,6 +224,7 @@ class ApiController extends Controller {
 				'published' => $published,
 				'draft' => $this->pages->getDraft($page, $this->uid()),
 				'trashbin' => $this->trashbin(),
+				'conflicts' => $conflicts,
 			];
 		});
 	}
@@ -274,6 +281,38 @@ class ApiController extends Controller {
 				'page' => $page,
 				'inTrash' => $this->trashbin(),
 				'published' => $page->getPublishedRevId() !== null,
+			];
+		});
+	}
+
+	/**
+	 * A conflicted copy of a page with the page's text from before the
+	 * conflict, for the merge view.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/page/conflict')]
+	public function getConflictCopy(int $wikiId, string $path, string $copy): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $copy) {
+			$wiki = $this->editable($wikiId);
+			return $this->conflictCopies->compare($wiki, $this->pages->find($wiki, $path), $copy, $this->uid());
+		});
+	}
+
+	/**
+	 * Settles a conflicted copy: saves `content` as the page when given (the
+	 * copy's text or a merge), then moves the copy to the trash.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/page/conflict')]
+	public function resolveConflictCopy(int $wikiId, string $path, string $copy, ?string $content = null, ?string $etag = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $copy, $content, $etag) {
+			$wiki = $this->editable($wikiId);
+			$page = $this->conflictCopies->resolve($wiki, $this->pages->find($wiki, $path), $copy, $content, $etag, $this->uid());
+			return [
+				'page' => $page,
+				'working' => $this->pages->working($wiki, $page, $this->uid()),
+				'head' => $this->revisions->head($page),
+				'conflicts' => $this->conflictCopies->copies($wiki, $page, $this->uid()),
 			];
 		});
 	}
