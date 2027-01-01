@@ -46,14 +46,15 @@ class PublishJobService {
 	 * first chunk. Pages already in a running job are left out.
 	 *
 	 * @param list<int> $pageIds
-	 * @return array{published: int, pageIds: list<int>}|array{job: PublishJob}
+	 * @return array{published: int, pageIds: list<int>, skipped: int}|array{job: PublishJob}
 	 */
 	public function start(Wiki $wiki, array $pageIds, ?string $message, string $userId): array {
 		$busy = array_fill_keys($this->busyPageIds($wiki), true);
 		$pageIds = array_values(array_unique(array_filter($pageIds, fn (int $id) => !isset($busy[$id]))));
 		if (count($pageIds) <= self::THRESHOLD) {
 			$published = $this->publisher->publishMany($wiki, $pageIds, $message, $userId);
-			return ['published' => count($published), 'pageIds' => $published];
+			// Pages asked for but not published: no longer pending, or no version to publish.
+			return ['published' => count($published), 'pageIds' => $published, 'skipped' => count($pageIds) - count($published)];
 		}
 		$now = $this->time->getTime();
 		$job = new PublishJob();

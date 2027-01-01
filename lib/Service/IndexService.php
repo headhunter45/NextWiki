@@ -11,6 +11,7 @@ namespace OCA\NextWiki\Service;
 
 use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\PageMapper;
+use OCA\NextWiki\Db\Transactions;
 use OCA\NextWiki\Db\Revision;
 use OCA\NextWiki\Db\Wiki;
 use OCA\NextWiki\Util\Frontmatter;
@@ -39,6 +40,7 @@ class IndexService {
 		private ITimeFactory $time,
 		private LoggerInterface $logger,
 		ICacheFactory $cacheFactory,
+		private Transactions $transactions,
 	) {
 		$this->cache = $cacheFactory->createDistributed('nextwiki');
 	}
@@ -106,13 +108,17 @@ class IndexService {
 		$page->setSize($file->getSize());
 		$page->setMtime($file->getMTime());
 		$page->setUpdatedAt($now);
-		$page = $isNew ? $this->pages->insert($page) : $this->pages->update($page);
-
-		$revision = $this->revisions->record($page, $content, $author, $source, $message);
-		if ($page->getHeadRevId() !== $revision->getId()) {
-			$page->setHeadRevId($revision->getId());
-			$page = $this->pages->update($page);
-		}
+		// The page and its revision are written together, so a failure can't
+		// leave a page with no revision to publish.
+		$page = $this->transactions->run(function () use ($page, $isNew, $content, $author, $source, $message): Page {
+			$page = $isNew ? $this->pages->insert($page) : $this->pages->update($page);
+			$revision = $this->revisions->record($page, $content, $author, $source, $message);
+			if ($page->getHeadRevId() !== $revision->getId()) {
+				$page->setHeadRevId($revision->getId());
+				$page = $this->pages->update($page);
+			}
+			return $page;
+		});
 		if ($isNew) {
 			$this->invalidateFiles($wiki);
 		}

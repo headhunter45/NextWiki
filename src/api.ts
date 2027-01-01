@@ -50,13 +50,15 @@ export interface PublishJob {
 	total: number
 	done: number
 	published: number
+	/** Pages the job went through but couldn't publish. */
+	skipped: number
 	error: string | null
 	/** Pages still to publish. */
 	pageIds: number[]
 }
 
 /** What publishing answers: the published pages, or a job for a large batch. */
-export type PublishResult = { published: number, pageIds: number[] } | { job: PublishJob }
+export type PublishResult = { published: number, pageIds: number[], skipped?: number } | { job: PublishJob }
 
 export interface ObsidianSettings {
 	attachmentFolderPath: string

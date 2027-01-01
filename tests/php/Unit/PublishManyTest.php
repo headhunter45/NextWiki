@@ -38,6 +38,7 @@ class PublishManyTest extends TestCase {
 	private WikiService&MockObject $wikis;
 	private BlobStore&MockObject $blobs;
 	private File&MockObject $image;
+	private ?int $repairedHead = null;
 
 	/**
 	 * @param list<Page> $pages
@@ -45,6 +46,12 @@ class PublishManyTest extends TestCase {
 	private function service(array $pages, ?callable $onUpdate = null): PublishService {
 		$mapper = $this->createMock(PageMapper::class);
 		$mapper->method('findByWiki')->willReturn($pages);
+		$mapper->method('find')->willReturnCallback(function (int $id) {
+			$page = new Page();
+			$page->setId($id);
+			$page->setHeadRevId($this->repairedHead);
+			return $page;
+		});
 		$mapper->method('update')->willReturnCallback(function (Page $page) use ($onUpdate) {
 			if ($onUpdate !== null) {
 				$onUpdate($page);
@@ -53,6 +60,9 @@ class PublishManyTest extends TestCase {
 		});
 		$revisions = $this->createMock(RevisionService::class);
 		$revisions->method('head')->willReturnCallback(function (Page $page) {
+			if ($page->getHeadRevId() === null) {
+				return null;
+			}
 			$revision = new Revision();
 			$revision->setId((int)$page->getHeadRevId());
 			$revision->setPath($page->getPath());
@@ -162,5 +172,24 @@ class PublishManyTest extends TestCase {
 			$this->assertSame('disk full', $e->getMessage());
 		}
 		$this->assertSame(1, $this->rolledBack);
+	}
+
+	public function testRecordsAMissingRevisionFromTheFileAndPublishes(): void {
+		$pages = $this->pages(2);
+		$pages[1]->setHeadRevId(null); // Indexing failed after the page was stored.
+		$this->repairedHead = 5002;
+		$service = $this->service($pages);
+		$this->index->expects($this->once())->method('upsert')->with($this->anything(), $this->image, 'p2.md', 'tom');
+		$this->assertSame([1, 2], $service->publishMany($this->wiki(), [1, 2], null, 'tom'));
+		$this->assertSame(5002, $pages[1]->getPublishedRevId());
+	}
+
+	public function testSkipsAPageItCannotRepairAndPublishesTheRest(): void {
+		$pages = $this->pages(3);
+		$pages[1]->setHeadRevId(null);
+		$service = $this->service($pages);
+		$this->index->method('upsert')->willThrowException(new \RuntimeException('unreadable'));
+		$this->assertSame([1, 3], $service->publishMany($this->wiki(), [1, 2, 3], null, 'tom'));
+		$this->assertNull($pages[1]->getPublishedRevId());
 	}
 }

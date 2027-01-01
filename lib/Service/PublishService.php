@@ -65,7 +65,8 @@ class PublishService {
 		if ($page->getDeletedAt() !== null && $revision === null) {
 			return $this->unpublish($page);
 		}
-		$revision ??= $this->revisions->head($page);
+		// publishMany repairs missing revisions before its transactions start.
+		$revision ??= $this->revisions->head($page) ?? ($this->batch === null ? $this->recordMissingRevision($wiki, $page, $userId) : null);
 		if ($revision === null) {
 			throw new NotFoundException('The page has no revision to publish yet');
 		}
@@ -140,13 +141,24 @@ class PublishService {
 		$done = [];
 		$this->batch = ['resolver' => null, 'root' => null, 'attachments' => []];
 		try {
+			// Outside the publish transactions, so a failed repair can't undo a chunk.
+			foreach ($todo as $page) {
+				if ($page->getHeadRevId() === null && $page->getDeletedAt() === null) {
+					$this->recordMissingRevision($wiki, $page, $userId);
+				}
+			}
 			foreach (array_chunk($todo, self::BATCH_SIZE) as $chunk) {
 				try {
 					$ids = $this->transactions->run(function () use ($chunk, $wiki, $message, $userId): array {
 						$ids = [];
 						foreach ($chunk as $page) {
-							$this->publish($wiki, $page, null, $message, $userId);
-							$ids[] = $page->getId();
+							try {
+								$this->publish($wiki, $page, null, $message, $userId);
+								$ids[] = $page->getId();
+							} catch (NotFoundException $e) {
+								// Nothing of this page was written yet: skip it and publish the rest.
+								$this->logger->warning('NextWiki skipped ' . $page->getPath() . ' while publishing: ' . $e->getMessage());
+							}
 						}
 						return $ids;
 					});
@@ -229,6 +241,28 @@ class PublishService {
 			}
 		}
 		return $manifest;
+	}
+
+	/**
+	 * A page can end up without a revision if indexing failed after the page
+	 * was stored. Its file is still there, so record it now rather than
+	 * refuse to publish.
+	 */
+	private function recordMissingRevision(Wiki $wiki, Page $page, string $userId): ?Revision {
+		try {
+			$root = $this->batch['root'] ?? $this->wikis->rootFolder($wiki);
+			$file = $root->get($page->getPath());
+			if (!$file instanceof File) {
+				return null;
+			}
+			$this->index->upsert($wiki, $file, $page->getPath(), $userId, Revision::SOURCE_IMPORT, null);
+			$fresh = $this->pages->find($page->getId());
+			$page->setHeadRevId($fresh->getHeadRevId());
+			return $this->revisions->head($page);
+		} catch (\Throwable $e) {
+			$this->logger->warning('NextWiki could not record a revision for ' . $page->getPath() . ' while publishing: ' . $e->getMessage(), ['exception' => $e]);
+			return null;
+		}
 	}
 
 	/**

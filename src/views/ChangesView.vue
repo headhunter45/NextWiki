@@ -77,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import { showError, showSuccess } from '@nextcloud/dialogs'
+import { showError, showSuccess, showWarning } from '@nextcloud/dialogs'
 import { n, t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
@@ -287,9 +287,9 @@ async function publish(message: string) {
 			follow()
 			return
 		}
-		showSuccess(n('nextwiki', 'Published {count} change', 'Published {count} changes', result.published, { count: result.published }))
+		showPublished(result.published, result.skipped ?? 0)
 		// Drop the published rows here instead of loading thousands again.
-		const done = new Set(ids)
+		const done = new Set(result.pageIds)
 		items.value = items.value.filter((i) => !done.has(i.page.id))
 		selected.value = new Set()
 		lastLine = null
@@ -302,6 +302,16 @@ async function publish(message: string) {
 		await load()
 	} finally {
 		busy.value = false
+	}
+}
+
+/** Says how many were published, and warns about any that weren't. */
+function showPublished(published: number, skipped: number) {
+	if (published > 0 || skipped === 0) {
+		showSuccess(n('nextwiki', 'Published {count} change', 'Published {count} changes', published, { count: published }))
+	}
+	if (skipped > 0) {
+		showWarning(n('nextwiki', '{count} change could not be published and is still in the list. The server log says why.', '{count} changes could not be published and are still in the list. The server log says why.', skipped, { count: skipped }))
 	}
 }
 
@@ -342,7 +352,7 @@ async function follow() {
 				moved = moved || next.done !== job.done || next.state !== job.state
 				jobs.value = jobs.value.map((j) => (j.id === next.id ? next : j))
 				if (next.state === 'done') {
-					showSuccess(n('nextwiki', 'Published {count} change', 'Published {count} changes', next.published, { count: next.published }))
+					showPublished(next.published, next.skipped ?? 0)
 				} else if (next.state === 'failed') {
 					showError(t('nextwiki', 'Publishing stopped after {done} of {total} changes: {error}', { done: next.done, total: next.total, error: next.error ?? '' }))
 				}

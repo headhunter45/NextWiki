@@ -36,3 +36,8 @@
 - Publishing many changes at once is faster: the file list, the wiki folder and
   attachments linked from several pages are fetched once per publish, and pages
   are written 100 to a database transaction.
+- Publishing no longer fails the whole batch with "The page has no revision to
+  publish yet". A page left without a saved version by a failed index gets one
+  from its file when it is published, a page that still can't be published is
+  skipped with a warning, and indexing now stores a page and its first version
+  together so this can't happen again.
