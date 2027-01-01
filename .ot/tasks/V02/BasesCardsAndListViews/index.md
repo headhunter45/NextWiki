@@ -3,9 +3,9 @@ id: 647cb2f7-5b2b-4e4d-ba86-f267d8789fcc
 title: Bases cards view with Obsidian card markup
 type: feature
 status: in_progress
-size: medium
+size: small
 created_at: 2026-12-27T00:16:57.360112+00:00
-updated_at: 2027-01-01T03:31:26.413556+00:00
+updated_at: 2027-01-01T19:48:19.740263+00:00
 parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude

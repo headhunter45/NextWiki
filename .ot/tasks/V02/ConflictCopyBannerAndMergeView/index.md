@@ -2,9 +2,10 @@
 id: 0e39c2e4-8b99-49ef-9cd9-fbb834e46ebe
 title: Conflict-copy banner and merge view
 type: feature
-status: triage
+status: planned
 size: medium
 created_at: 2026-12-27T00:16:56.826873+00:00
+updated_at: 2027-01-01T19:48:20.295487+00:00
 parent: 0faaa4d4-576e-4f4d-86b2-1617fb36609f
 author:
   name: Claude
