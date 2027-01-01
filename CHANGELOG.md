@@ -27,6 +27,9 @@
 - Bases list views: each result is a list item with its first property as the link
   and the rest after it. The view can set `markers` (bullet, number or none),
   `separator`, and `indentProperties` to put each property on its own line.
+- Plugins can read, add and change rows of CSV and JSON data files with
+  `helpers.readRows`, `helpers.addRow` and `helpers.updateRows`. The file keeps its
+  format: untouched CSV rows stay as written, and JSON keeps its indentation.
 
 ## Changed
 

@@ -91,7 +91,7 @@ import type { LinkSources } from '../editor/links.ts'
 import { patchFrontmatter } from '../editor/frontmatterPatch.ts'
 import { type PluginHelpers, editorExtensions, makeHelpers, onPluginsChanged, panels } from '../plugins.ts'
 import { parseProperties, splitFrontmatter } from '../render/frontmatter.ts'
-import { baseRows, dataRecords, pluginPages, resolver, state, updatePage } from '../store.ts'
+import { baseRows, dataRecords, forgetData, pluginPages, resolver, state, updatePage } from '../store.ts'
 import { settleSidebar, sidebarView } from '../sidebar.ts'
 import { relative } from '../time.ts'
 import CodeEditor from './CodeEditor.vue'
@@ -159,6 +159,7 @@ const baseHelpers = makeHelpers(props.wikiId, true, {
 	loadNote: (path) => api.content(props.wikiId, path, 'working').catch(() => null),
 	notify: (message, type) => (type === 'error' ? showError(message) : showSuccess(message)),
 	refresh: () => undefined,
+	onDataWritten: () => forgetData(),
 	renderContext: () => previewContext.value,
 })
 const editorHelpers: PluginHelpers = {

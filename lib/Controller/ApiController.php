@@ -14,6 +14,7 @@ use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\Wiki;
 use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\ConflictException;
+use OCA\NextWiki\Service\DataFileService;
 use OCA\NextWiki\Service\ExportService;
 use OCA\NextWiki\Service\ForbiddenException;
 use OCA\NextWiki\Service\IndexJobService;
@@ -54,6 +55,7 @@ class ApiController extends Controller {
 		private PublishService $publisher,
 		private PublishJobService $publishJobs,
 		private IndexJobService $indexJobs,
+		private DataFileService $dataFiles,
 		private BlobStore $blobs,
 		private ExportService $exporter,
 		private IAppManager $apps,
@@ -337,6 +339,46 @@ class ApiController extends Controller {
 			$wiki = $this->editable($wikiId);
 			return ['job' => $this->publishJobs->step($this->publishJobs->get($wiki, $jobId))];
 		});
+	}
+
+	/**
+	 * Adds a row to a CSV or JSON data file, for a plugin. The row is a JSON
+	 * object string, so empty objects stay objects.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/data-rows')]
+	public function addDataRow(int $wikiId, string $path, string $row, string $pointer = '', ?string $message = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $row, $pointer, $message) {
+			$wiki = $this->editable($wikiId);
+			$this->dataFiles->addRow($wiki, $path, $pointer, self::jsonObject($row, 'The row'), $this->uid(), $message);
+			return ['added' => 1];
+		});
+	}
+
+	/**
+	 * Changes the rows of a CSV or JSON data file whose `key` field equals
+	 * `value`, for a plugin. A null in the patch clears the field.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}/data-rows')]
+	public function updateDataRows(int $wikiId, string $path, string $key, string $value, string $patch, string $pointer = '', ?string $message = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $path, $key, $value, $patch, $pointer, $message) {
+			$wiki = $this->editable($wikiId);
+			$count = $this->dataFiles->updateRows($wiki, $path, $pointer, $key, $value, self::jsonObject($patch, 'The patch'), $this->uid(), $message);
+			return ['updated' => $count];
+		});
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private static function jsonObject(string $json, string $what): array {
+		$decoded = json_decode($json, false, 64);
+		if (!$decoded instanceof \stdClass) {
+			throw new \InvalidArgumentException($what . ' must be a JSON object');
+		}
+		/** @var array<string, mixed> */
+		return json_decode($json, true, 64);
 	}
 
 	/**

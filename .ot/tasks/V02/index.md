@@ -27,7 +27,7 @@ Triaged with Tom on 2027-01-01, in working order:
 - [x] Directive plugin interface
 - [x] Unified search provider (small)
 - [x] Bases list view, to finish the cards and list views task (small)
-- [ ] Plugins write rows to data files (medium; Tom's asset attempts)
+- [x] Plugins write rows to data files (medium; Tom's asset attempts)
 - [ ] Conflict-copy banner and merge view (medium)
 - [ ] Share links with passwords (medium)
 - [ ] Editor layout for phones (small)

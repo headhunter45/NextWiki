@@ -199,6 +199,10 @@ export const api = {
 	stepPublishJob: (id: number, jobId: number) => call<{ job: PublishJob }>(axios.post(base(`/wikis/${id}/publish-jobs/${jobId}`))).then((r) => r.job),
 	setProperties: (id: number, path: string, patch: Record<string, unknown>, message?: string) =>
 		call<{ page: PageInfo, working: { content: string, etag: string }, head: Revision }>(axios.put(base(`/wikis/${id}/page/properties`), { path, patch: JSON.stringify(patch), message })),
+	addDataRow: (id: number, path: string, row: Record<string, unknown>, pointer = '', message?: string) =>
+		call<{ added: number }>(axios.post(base(`/wikis/${id}/data-rows`), { path, pointer, row: JSON.stringify(row), message })),
+	updateDataRows: (id: number, path: string, key: string, value: unknown, patch: Record<string, unknown>, pointer = '', message?: string) =>
+		call<{ updated: number }>(axios.put(base(`/wikis/${id}/data-rows`), { path, pointer, key, value: typeof value === 'string' ? value : JSON.stringify(value), patch: JSON.stringify(patch), message })),
 	script: (id: number, path: string) => call<{ path: string, hash: string, approved: boolean, content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })),
 	approvedScript: (id: number, path: string) =>
 		call<{ content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })).then((r) => r.content).catch(() => null),

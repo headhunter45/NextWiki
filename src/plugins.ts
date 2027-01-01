@@ -30,6 +30,7 @@ import * as cmState from '@codemirror/state'
 import * as cmView from '@codemirror/view'
 import { ref } from 'vue'
 import { api } from './api.ts'
+import { parseDataFile } from './render/bases/data.ts'
 import { editorLivePreviewField } from './editor/livePreview.ts'
 import { type RenderContext, type SectionPlugin, renderMarkdown } from './render/index.ts'
 
@@ -62,6 +63,18 @@ export interface PluginHelpers {
 	refresh(): void
 	/** Renders markdown with the wiki's renderer, as sanitized HTML. */
 	renderMarkdown(markdown: string): Promise<string>
+	/**
+	 * Rows of a CSV or JSON data file in the working copy. `pointer` is the
+	 * dotted path to the list inside a JSON file, as in a base's `source:`.
+	 */
+	readRows(path: string, pointer?: string): Promise<Array<Record<string, unknown>>>
+	/** Adds a row to a CSV or JSON data file, keeping the file's format. Rejected for readers. */
+	addRow(path: string, row: Record<string, unknown>, options?: { pointer?: string, message?: string }): Promise<void>
+	/**
+	 * Changes every row whose `match` field has the given value; null clears a
+	 * field. Resolves to how many rows changed. Rejected for readers.
+	 */
+	updateRows(path: string, match: { field: string, value: unknown }, patch: Record<string, unknown>, options?: { pointer?: string, message?: string }): Promise<number>
 }
 
 export interface SectionContext extends PageInfo {
@@ -215,6 +228,8 @@ export function makeHelpers(wikiId: number, canWrite: boolean, options: {
 	/** The context the page renders with, for renderMarkdown. */
 	renderContext: () => RenderContext
 	onWritten?: (path: string) => void
+	/** A data file changed: drop cached rows so bases read it again. */
+	onDataWritten?: (path: string) => void
 }): PluginHelpers {
 	return {
 		async setProperties(path, patch, message) {
@@ -230,6 +245,26 @@ export function makeHelpers(wikiId: number, canWrite: boolean, options: {
 		notify: options.notify,
 		refresh: options.refresh,
 		renderMarkdown: async (markdown) => (await renderMarkdown(markdown, { ...options.renderContext(), sectionPlugins: [] })).html,
+		readRows: (path, pointer = '') => api.fileText(wikiId, path).then((text) => parseDataFile(path, text, pointer)),
+		async addRow(path, row, rowOptions = {}) {
+			if (!canWrite) {
+				throw new Error('You can only change data files while editing the working copy')
+			}
+			await api.addDataRow(wikiId, path, row, rowOptions.pointer ?? '', rowOptions.message)
+			options.onDataWritten?.(path)
+			options.refresh()
+		},
+		async updateRows(path, match, patch, rowOptions = {}) {
+			if (!canWrite) {
+				throw new Error('You can only change data files while editing the working copy')
+			}
+			const { updated } = await api.updateDataRows(wikiId, path, match.field, match.value, patch, rowOptions.pointer ?? '', rowOptions.message)
+			if (updated > 0) {
+				options.onDataWritten?.(path)
+				options.refresh()
+			}
+			return updated
+		},
 	}
 }
 

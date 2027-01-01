@@ -61,6 +61,8 @@ The sidebar starts closed. When a page opens, it opens by itself only if one of 
 
 Writes go through `helpers.setProperties`, which changes only the given frontmatter keys, records a revision marked "plugin", and stays in the working copy until the next publish. Readers and the published view get `canWrite: false`; keep their changes in the browser.
 
+Plugins can also keep rows in CSV and JSON data files, such as one row per attempt in an asset's data file. `helpers.readRows(path, pointer)` reads a file's rows from the working copy. `helpers.addRow(path, row)` adds a row, and `helpers.updateRows(path, { field, value }, patch)` changes every row whose field has that value, with null clearing a field. Both take `{ pointer, message }` options, where `pointer` is the dotted path to the list inside a JSON file, as in a base's `source: data.json#items`. The file keeps its format: in a CSV the delimiter, line endings and untouched rows stay as they were, new fields become new columns at the end, and a JSON file keeps its indentation. These writes aren't held until publish, because data files aren't pages; Nextcloud keeps their earlier versions. Like `setProperties`, they are rejected when `canWrite` is false.
+
 A plugin that runs a script from the wiki folder (such as a custom directives file) must load it with `helpers.loadApprovedScript`, which returns it only if an editor approved that exact version in the wiki settings.
 
 The wiki page doesn't allow `eval` or `new Function`, so a plugin can't run such a script as code, and Nextcloud 35 forbids eval on every page anyway. Plugins that evaluate expressions need to parse them themselves, as Plan B Extensions does.

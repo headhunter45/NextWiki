@@ -39,6 +39,18 @@ export interface PluginHelpers {
 	refresh(): void
 	/** Renders markdown with the wiki's renderer, as sanitized HTML. */
 	renderMarkdown(markdown: string): Promise<string>
+	/**
+	 * Rows of a CSV or JSON data file in the working copy. `pointer` is the
+	 * dotted path to the list inside a JSON file, as in a base's `source:`.
+	 */
+	readRows(path: string, pointer?: string): Promise<Array<Record<string, unknown>>>
+	/** Adds a row to a CSV or JSON data file, keeping the file's format. Rejected for readers. */
+	addRow(path: string, row: Record<string, unknown>, options?: { pointer?: string, message?: string }): Promise<void>
+	/**
+	 * Changes every row whose `match` field has the given value; null clears a
+	 * field. Resolves to how many rows changed. Rejected for readers.
+	 */
+	updateRows(path: string, match: { field: string, value: unknown }, patch: Record<string, unknown>, options?: { pointer?: string, message?: string }): Promise<number>
 }
 
 export interface SectionContext extends PageInfo {

@@ -295,6 +295,7 @@ const helpers = computed(() => makeHelpers(props.wikiId, pluginPage.value.canWri
 		forgetData()
 		reload()
 	},
+	onDataWritten: () => forgetData(),
 	onWritten: () => {
 		forgetData()
 		showWorkingAfterWrite = true
