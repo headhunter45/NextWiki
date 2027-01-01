@@ -2,10 +2,10 @@
 id: 05d011f1-82a6-4bff-9941-ae2e3dd8b90c
 title: Publish large batches in the background
 type: feature
-status: planned
+status: completed
 size: medium
 created_at: 2027-01-01T01:43:33.805288+00:00
-updated_at: 2027-01-01T01:44:55.160380+00:00
+updated_at: 2027-01-01T02:01:01.588272+00:00
 parent: 2b3bbd04-8150-4cac-85f9-bcbcd0545e8e
 author:
   name: Tom Hicks
