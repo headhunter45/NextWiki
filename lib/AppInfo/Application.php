@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\NextWiki\AppInfo;
 
 use OCA\NextWiki\Listener\FileEventListener;
+use OCA\NextWiki\Search\WikiSearchProvider;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -31,6 +32,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(NodeWrittenEvent::class, FileEventListener::class);
 		$context->registerEventListener(NodeRenamedEvent::class, FileEventListener::class);
 		$context->registerEventListener(NodeDeletedEvent::class, FileEventListener::class);
+		$context->registerSearchProvider(WikiSearchProvider::class);
 	}
 
 	public function boot(IBootContext $context): void {

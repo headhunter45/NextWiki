@@ -22,6 +22,8 @@
   its pages are read 100 at a time in the background, and the wiki shows how far it
   is, with pages appearing as they are read. Reindexing from the wiki settings works
   the same way.
+- Nextcloud's search finds wiki pages by title, path or tag. Editors find pages as
+  they are, and readers find only published pages.
 
 ## Changed
 

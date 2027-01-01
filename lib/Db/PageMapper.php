@@ -49,6 +49,52 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
+	 * Pages whose title, path or tags contain the term, for Nextcloud search.
+	 * Editors search the working pages; readers only the published ones, by
+	 * their published title and path.
+	 *
+	 * @param list<int> $editWikiIds
+	 * @param list<int> $readWikiIds
+	 * @return list<Page>
+	 */
+	public function search(array $editWikiIds, array $readWikiIds, string $term, int $limit, int $offset): array {
+		if (($editWikiIds === [] && $readWikiIds === []) || trim($term) === '') {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$like = $qb->createNamedParameter('%' . $this->db->escapeLikeParameter(trim($term)) . '%');
+		$either = [];
+		if ($editWikiIds !== []) {
+			$either[] = $qb->expr()->andX(
+				$qb->expr()->in('wiki_id', $qb->createNamedParameter($editWikiIds, IQueryBuilder::PARAM_INT_ARRAY)),
+				$qb->expr()->isNull('deleted_at'),
+				$qb->expr()->orX(
+					$qb->expr()->iLike('title', $like),
+					$qb->expr()->iLike('path', $like),
+					$qb->expr()->iLike('tags', $like),
+				),
+			);
+		}
+		if ($readWikiIds !== []) {
+			$either[] = $qb->expr()->andX(
+				$qb->expr()->in('wiki_id', $qb->createNamedParameter($readWikiIds, IQueryBuilder::PARAM_INT_ARRAY)),
+				$qb->expr()->isNotNull('published_rev_id'),
+				$qb->expr()->orX(
+					$qb->expr()->iLike('published_title', $like),
+					$qb->expr()->iLike('published_path', $like),
+				),
+			);
+		}
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->orX(...$either))
+			->orderBy('title', 'ASC')
+			->addOrderBy('id', 'ASC')
+			->setMaxResults($limit)
+			->setFirstResult($offset);
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Pages with a published revision, including deleted ones that are still
 	 * published until someone unpublishes them.
 	 *
