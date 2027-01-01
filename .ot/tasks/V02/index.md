@@ -31,7 +31,7 @@ Triaged with Tom on 2027-01-01, in working order:
 - [x] Conflict-copy banner and merge view (medium)
 - [x] Share links with passwords (medium)
 - [x] Editor layout for phones (small)
-- [ ] 3D model viewer for glTF and STL (medium; lazy-loaded)
+- [x] 3D model viewer for glTF and STL (medium; lazy-loaded)
 
 ## Overview
 Follow-up after the MVP. See docs/design.md, MVP scope and roadmap.

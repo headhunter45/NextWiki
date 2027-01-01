@@ -271,6 +271,36 @@ class PublishService {
 	 * @return array{hash: string, size: int, mime: string, sources: list<string>}|false
 	 *                                                                                  false when the file is missing, too large or unreadable
 	 */
+	/**
+	 * The buffers and textures a .gltf file loads, as wiki paths, so the
+	 * published model shows with them. Embedded (data:) and absolute URIs
+	 * are left out, and so are paths that leave the wiki.
+	 *
+	 * @return list<string>
+	 */
+	public static function gltfSources(string $path, string $json): array {
+		$data = json_decode($json, true);
+		if (!is_array($data)) {
+			return [];
+		}
+		$dir = PathUtil::dirname($path);
+		$out = [];
+		foreach (['buffers', 'images'] as $key) {
+			foreach ((array)($data[$key] ?? []) as $entry) {
+				$uri = is_array($entry) && isset($entry['uri']) && is_string($entry['uri']) ? $entry['uri'] : '';
+				if ($uri === '' || preg_match('#^[a-z][a-z0-9+.-]*:#i', $uri) === 1 || str_starts_with($uri, '/')) {
+					continue;
+				}
+				try {
+					$out[] = PathUtil::normalize(($dir === '' ? '' : $dir . '/') . rawurldecode($uri));
+				} catch (\InvalidArgumentException) {
+					continue;
+				}
+			}
+		}
+		return array_values(array_unique($out));
+	}
+
 	private function storeAttachment(Folder $root, string $path): array|false {
 		if ($this->batch !== null && array_key_exists($path, $this->batch['attachments'])) {
 			return $this->batch['attachments'][$path];
@@ -284,7 +314,11 @@ class PublishService {
 					'hash' => $this->blobs->put($bytes),
 					'size' => (int)$node->getSize(),
 					'mime' => $node->getMimetype(),
-					'sources' => str_ends_with(strtolower($path), '.base') ? self::dataSources($bytes) : [],
+					'sources' => match (true) {
+						str_ends_with(strtolower($path), '.base') => self::dataSources($bytes),
+						str_ends_with(strtolower($path), '.gltf') => self::gltfSources($path, $bytes),
+						default => [],
+					},
 				];
 			}
 		} catch (\Throwable $e) {

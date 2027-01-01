@@ -19,6 +19,7 @@ import { DirectiveRegistry, defaultDirectives, escapeHtml } from './directives.t
 import { TOKEN_PATTERN, type WikiToken } from './preprocess.ts'
 import { LinkResolver, isMarkdown, pageName, parseTarget, type LinkTarget } from './resolve.ts'
 import type { RenderContext } from './types.ts'
+import { MODEL_EXT } from '../model/paths.ts'
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i
 const AUDIO_EXT = /\.(mp3|wav|m4a|ogg|flac|3gp)$/i
@@ -251,6 +252,12 @@ export function remarkObsidian(options: ObsidianOptions) {
 			}
 			const alt = size ? pageName(resolved) : (target.alias ?? pageName(resolved))
 			return { type: 'image', url, alt, data: { hProperties: props } } as Image
+		}
+		if (MODEL_EXT.test(resolved)) {
+			// The web UI draws the model here; elsewhere the link stays.
+			return element('div', { className: ['nw-model'], dataPath: resolved }, [
+				{ type: 'link', url, children: [text(target.alias ?? pageName(resolved))], data: { hProperties: { className: ['internal-link', 'file-link', 'nw-model-link'], dataHref: resolved } } } as Link,
+			])
 		}
 		if (AUDIO_EXT.test(resolved)) {
 			return element('audio', { controls: true, src: url })

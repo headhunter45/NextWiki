@@ -27,6 +27,9 @@
 - The editor fits phones: one pane at a time, a toolbar that stays at the top, and
   a format bar for bold, italic, headings, lists, checklists, page links, photos
   and files, and undo.
+- Embedded 3D models (`![[ship.glb]]`, `.gltf` and `.stl`) show in a viewer you
+  can turn and zoom, on wiki and public pages. Publishing a `.gltf` takes its
+  buffers and textures along. The static export keeps a download link.
 - Adding a wiki no longer waits for every page to be read. The wiki opens at once,
   its pages are read 100 at a time in the background, and the wiki shows how far it
   is, with pages appearing as they are read. Reindexing from the wiki settings works

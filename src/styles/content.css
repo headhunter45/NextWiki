@@ -140,3 +140,10 @@
 .nw-base-list-heading { font-weight: 600; margin-top: 8px; }
 .nw-base-list-actions { display: inline-flex; gap: 4px; margin-inline-start: 8px; }
 
+/* 3D models */
+.nw-model { margin: 12px 0; }
+.nw-model-stage { width: 100%; aspect-ratio: 4 / 3; max-height: 70vh; border: 1px solid var(--color-border); border-radius: var(--border-radius-large, 8px); overflow: hidden; touch-action: none; background: var(--color-background-dark); }
+.nw-model-stage canvas { display: block; width: 100% !important; height: 100% !important; cursor: grab; }
+.nw-model.is-loading .nw-model-stage { background: var(--color-background-dark) linear-gradient(90deg, transparent, var(--color-background-hover), transparent) no-repeat; background-size: 200% 100%; }
+.nw-model-link { display: inline-block; margin-top: 4px; font-size: 0.9em; }
+.nw-model-error { color: var(--color-text-maxcontrast); }

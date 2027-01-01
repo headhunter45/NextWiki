@@ -82,6 +82,66 @@ function unmountWidgets() {
 	cleanups = []
 }
 
+/**
+ * Draws embedded 3D models once they scroll into view. The viewer and
+ * three.js load only then, so pages without models don't pay for them.
+ */
+function mountModels(el: HTMLElement) {
+	const nodes = Array.from(el.querySelectorAll<HTMLElement>('.nw-model'))
+	if (!nodes.length) {
+		return
+	}
+	const start = (node: HTMLElement) => {
+		const path = node.dataset.path ?? ''
+		const url = props.context.fileUrl(path)
+		if (!url) {
+			return
+		}
+		const stage = document.createElement('div')
+		stage.className = 'nw-model-stage'
+		node.prepend(stage)
+		node.classList.add('is-loading')
+		let stop: (() => void) | null = null
+		let gone = false
+		cleanups.push(() => {
+			gone = true
+			stop?.()
+		})
+		import('../model/viewer.ts')
+			.then(({ mountModel }) => mountModel(stage, { path, url, fileUrl: (p) => props.context.fileUrl(p) }))
+			.then((dispose) => {
+				if (gone) {
+					dispose()
+				} else {
+					stop = dispose
+				}
+				node.classList.remove('is-loading')
+			})
+			.catch((e) => {
+				node.classList.remove('is-loading')
+				stage.remove()
+				const note = document.createElement('p')
+				note.className = 'nw-model-error'
+				note.textContent = t('nextwiki', 'This model could not be shown: {error}', { error: e instanceof Error ? e.message : String(e) })
+				node.prepend(note)
+			})
+	}
+	if (typeof IntersectionObserver === 'undefined') {
+		nodes.forEach(start)
+		return
+	}
+	const observer = new IntersectionObserver((entries) => {
+		for (const entry of entries) {
+			if (entry.isIntersecting) {
+				observer.unobserve(entry.target)
+				start(entry.target as HTMLElement)
+			}
+		}
+	}, { rootMargin: '200px' })
+	nodes.forEach((node) => observer.observe(node))
+	cleanups.push(() => observer.disconnect())
+}
+
 function mountWidgets() {
 	const el = root.value
 	if (!el) {
@@ -133,6 +193,7 @@ function mountWidgets() {
 			}
 		}
 	}
+	mountModels(el)
 	const diagrams = el.querySelectorAll<HTMLElement>('pre.mermaid')
 	if (diagrams.length) {
 		import('mermaid').then(({ default: mermaid }) => {
