@@ -18,6 +18,10 @@
   Changes to publish shows a progress bar and leaves those pages out of the list
   until they are done, and the publish carries on in the background if you leave
   the page. Updating to this version adds a database table, so run `occ upgrade`.
+- Adding a wiki no longer waits for every page to be read. The wiki opens at once,
+  its pages are read 100 at a time in the background, and the wiki shows how far it
+  is, with pages appearing as they are read. Reindexing from the wiki settings works
+  the same way.
 
 ## Changed
 

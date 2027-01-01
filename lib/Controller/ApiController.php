@@ -16,6 +16,7 @@ use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\ConflictException;
 use OCA\NextWiki\Service\ExportService;
 use OCA\NextWiki\Service\ForbiddenException;
+use OCA\NextWiki\Service\IndexJobService;
 use OCA\NextWiki\Service\IndexService;
 use OCA\NextWiki\Service\NotFoundException;
 use OCA\NextWiki\Service\PageService;
@@ -52,6 +53,7 @@ class ApiController extends Controller {
 		private RevisionService $revisions,
 		private PublishService $publisher,
 		private PublishJobService $publishJobs,
+		private IndexJobService $indexJobs,
 		private BlobStore $blobs,
 		private ExportService $exporter,
 		private IAppManager $apps,
@@ -71,8 +73,8 @@ class ApiController extends Controller {
 	public function createWiki(string $path, ?string $title = null): JSONResponse {
 		return $this->handle(function () use ($path, $title) {
 			$wiki = $this->wikis->create($this->uid(), $path, $title);
-			$stats = $this->index->reindex($wiki);
-			return ['wiki' => $wiki, 'indexed' => $stats];
+			// Answer at once; the pages are indexed in chunks in the background.
+			return ['wiki' => $wiki, 'indexing' => $this->indexJobs->start($wiki)];
 		}, Http::STATUS_CREATED);
 	}
 
@@ -86,6 +88,7 @@ class ApiController extends Controller {
 				'wiki' => $wiki,
 				'rootPath' => $this->userPath($root),
 				'obsidian' => $this->obsidianSettings($root),
+				'indexing' => $this->indexJobs->status($wiki),
 			];
 		});
 	}
@@ -129,6 +132,7 @@ class ApiController extends Controller {
 	public function deleteWiki(int $wikiId): JSONResponse {
 		return $this->handle(function () use ($wikiId) {
 			$this->wikis->delete($this->editable($wikiId));
+			$this->indexJobs->forget($wikiId);
 			return ['deleted' => true];
 		});
 	}
@@ -136,7 +140,25 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/reindex')]
 	public function reindex(int $wikiId): JSONResponse {
-		return $this->handle(fn () => ['indexed' => $this->index->reindex($this->editable($wikiId))]);
+		return $this->handle(fn () => ['indexing' => $this->indexJobs->start($this->editable($wikiId))]);
+	}
+
+	/**
+	 * Indexes the wiki's next chunk of pages, if it is being indexed, and
+	 * returns the progress. An open wiki calls this to move indexing along
+	 * and show how far it is; the background job does the same without it.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/index-job')]
+	public function stepIndexJob(int $wikiId): JSONResponse {
+		return $this->handle(function () use ($wikiId) {
+			$wiki = $this->wiki($wikiId);
+			// Readers see progress; only editors move it along.
+			$state = $this->wikis->access($wiki, $this->uid()) === WikiService::ACCESS_EDIT
+				? $this->indexJobs->step($wiki)
+				: $this->indexJobs->status($wiki);
+			return ['indexing' => $state];
+		});
 	}
 
 	/**

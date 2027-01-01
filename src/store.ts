@@ -9,7 +9,7 @@
  */
 
 import { computed, reactive } from 'vue'
-import { api, type ObsidianSettings, type PageInfo, type Wiki } from './api.ts'
+import { api, type IndexState, type ObsidianSettings, type PageInfo, type Wiki } from './api.ts'
 import { parseProperties } from './render/frontmatter.ts'
 import { LinkResolver } from './render/resolve.ts'
 import type { BaseRow } from './render/bases/engine.ts'
@@ -26,6 +26,8 @@ interface State {
 		files: string[]
 		/** Properties for files from the wiki's property files. */
 		fileProperties: Map<string, DataRecord>
+		/** Progress of indexing the wiki's pages, if it has been indexed in the background. */
+		indexing: IndexState | null
 	} | null
 	loading: boolean
 	error: string | null
@@ -52,7 +54,7 @@ export async function openWiki(id: number, force = false): Promise<void> {
 	state.error = null
 	try {
 		const [info, list] = await Promise.all([api.getWiki(id), api.listPages(id)])
-		state.current = { wiki: info.wiki, rootPath: info.rootPath, obsidian: info.obsidian, pages: list.pages, files: list.files, fileProperties: new Map() }
+		state.current = { wiki: info.wiki, rootPath: info.rootPath, obsidian: info.obsidian, pages: list.pages, files: list.files, fileProperties: new Map(), indexing: info.indexing ?? null }
 		dataCache.clear()
 		loadPropertyFiles().catch(() => undefined)
 	} catch (e) {

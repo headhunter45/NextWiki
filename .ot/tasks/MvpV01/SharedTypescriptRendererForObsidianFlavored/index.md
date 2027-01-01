@@ -2,10 +2,10 @@
 id: a8deb550-890f-4235-aa52-faa16c677675
 title: Shared TypeScript renderer for Obsidian-flavored markdown
 type: feature
-status: in_progress
+status: completed
 size: large
 created_at: 2026-12-27T00:16:55.052617+00:00
-updated_at: 2026-12-27T20:46:55.843684+00:00
+updated_at: 2027-01-01T03:31:18.677462+00:00
 parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude
