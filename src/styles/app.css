@@ -324,3 +324,41 @@
 }
 .nw-changes-progress p { margin: 0 0 8px; }
 .nw-changes-progress p:last-child { margin: 8px 0 0; }
+
+/*
+ * Right sidebar toggle and frame, matching the navigation on the left: the
+ * same dock icon in both states, at the top right of the content, with room
+ * kept for it so it never covers the page's own buttons.
+ */
+.nw-sidebar-toggle-bar {
+	position: sticky;
+	top: 0;
+	height: 0;
+	z-index: 1001;
+	display: flex;
+	justify-content: flex-end;
+	pointer-events: none;
+}
+.nw-sidebar-toggle-bar .nw-sidebar-toggle {
+	pointer-events: auto;
+	margin: var(--app-navigation-padding, 8px);
+	background-color: var(--color-main-background);
+}
+.nw-has-sidebar .nw-page {
+	padding-inline-end: calc(var(--default-clickable-area, 34px) + 2 * var(--app-navigation-padding, 8px));
+}
+/* The toggle opens and closes the sidebar, so it needs no close button of its own. */
+.nw-sidebar .app-sidebar__close {
+	display: none !important;
+}
+/* Nextcloud 34 and later: no border, and the frosted background shows through, as on the left. */
+.content:not(.content--legacy) .app-sidebar.nw-sidebar {
+	background-color: transparent;
+	border-inline-start: none;
+}
+.content:not(.content--legacy) .app-content.nw-sidebar-open {
+	border-start-end-radius: var(--body-container-radius);
+	border-end-end-radius: var(--body-container-radius);
+}
+/* The dock icon points at the sidebar, which sits on the left in right-to-left languages. */
+[dir="rtl"] .nw-sidebar-toggle__icon { transform: scaleX(-1); }

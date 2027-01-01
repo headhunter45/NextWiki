@@ -10,7 +10,7 @@
 		class="nw-sidebar"
 		:name="view.title"
 		:subname="view.subtitle ?? ''"
-		:toggle-attrs="{ title: t('nextwiki', 'Open sidebar') }">
+		no-toggle>
 		<NcAppSidebarTab id="nw-page" :name="t('nextwiki', 'Page')" :order="0">
 			<template #icon>
 				<InformationOutlineIcon :size="20" />
