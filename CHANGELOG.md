@@ -27,6 +27,10 @@
   opens by itself only when a plugin asks, such as a state inspector on a page
   with state. Its Page tab holds properties, the outline and links to the page,
   and plugins can add tabs of their own.
+- The right sidebar's button matches the navigation's on the left: the same dock
+  icon whether the sidebar is open or closed, at the top right of the page, with
+  room kept for it so it no longer covers the page's menu. On Nextcloud 34 and
+  later the sidebar shares the navigation's frosted background.
 
 ## Fixed
 

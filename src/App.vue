@@ -67,7 +67,8 @@
 				</NcAppNavigationSettings>
 			</template>
 		</NcAppNavigation>
-		<NcAppContent>
+		<NcAppContent :class="{ 'nw-has-sidebar': sidebarView, 'nw-sidebar-open': sidebarView && sidebarOpen }">
+			<SidebarToggle />
 			<RouterView />
 		</NcAppContent>
 		<WikiSidebar />
@@ -96,8 +97,10 @@ import PublishIcon from 'vue-material-design-icons/Publish.vue'
 import NewPageDialog from './components/NewPageDialog.vue'
 import PageTree from './components/PageTree.vue'
 import PluginStatusList from './components/PluginStatusList.vue'
+import SidebarToggle from './components/SidebarToggle.vue'
 import WikiSettings from './components/WikiSettings.vue'
 import WikiSidebar from './components/WikiSidebar.vue'
+import { sidebarOpen, sidebarView } from './sidebar.ts'
 import { canEdit, loadWikis, openWiki, state, visiblePages } from './store.ts'
 
 const route = useRoute()
