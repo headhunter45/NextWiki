@@ -32,7 +32,6 @@ Triaged with Tom on 2027-01-01, in working order:
 - [ ] Share links with passwords (medium)
 - [ ] Editor layout for phones (small)
 - [ ] 3D model viewer for glTF and STL (medium; lazy-loaded)
-- [ ] Obsidian plugin compatibility layer (large; to split or move to 0.3, Tom's call)
 
 ## Overview
 Follow-up after the MVP. See docs/design.md, MVP scope and roadmap.

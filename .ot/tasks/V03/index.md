@@ -21,6 +21,7 @@ High-level goals and deliverables for this initiative.
 ## Subtasks & Deliverables
 
 - [ ] Core milestone deliverables
+- [ ] Obsidian plugin compatibility layer (moved from 0.2; large)
 
 ## Overview
 Later work. See docs/design.md, MVP scope and roadmap.
