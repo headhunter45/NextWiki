@@ -26,6 +26,7 @@ The next release after 0.1.0. Tom's priorities for it, from Dec 30, including Ch
 - [x] Keep Changes to publish fast with thousands of changes
 - [x] Publish many pages faster
 - [x] Show Changes to publish as a folder tree
+- [ ] Publish large batches in the background
 
 ## Overview
 Priorities for the next release: deleting pages, a right sidebar that stays out of the way, and page scrolling.
