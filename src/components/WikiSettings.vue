@@ -243,8 +243,10 @@ async function approveScript() {
 async function reindex() {
 	busy.value = true
 	try {
-		const { indexed } = await api.reindex(props.wiki.id)
-		reindexResult.value = n('nextwiki', '{count} page read', '{count} pages read', indexed.pages, { count: indexed.pages })
+		const indexing = await api.reindex(props.wiki.id)
+		reindexResult.value = indexing.state === 'done'
+			? n('nextwiki', '{count} page read', '{count} pages read', indexing.total, { count: indexing.total })
+			: t('nextwiki', 'Reading pages in the background; the wiki shows how far it is.')
 		await openWiki(props.wiki.id, true)
 	} catch (e) {
 		error.value = e instanceof Error ? e.message : String(e)

@@ -2,10 +2,10 @@
 id: b0285d67-5710-489e-a193-c5a210f0f95c
 title: Bases: read-only table view
 type: feature
-status: in_progress
+status: completed
 size: medium
 created_at: 2026-12-27T00:16:55.940597+00:00
-updated_at: 2026-12-27T20:46:56.757685+00:00
+updated_at: 2027-01-01T03:31:15.624964+00:00
 parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude

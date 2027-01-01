@@ -30,7 +30,7 @@
 			<NcTextField v-model="title" :label="t('nextwiki', 'Title (optional)')" />
 			<NcNoteCard v-if="error" type="error" :text="error" />
 			<NcButton type="submit" variant="primary" :disabled="!folder.trim() || busy">
-				{{ busy ? t('nextwiki', 'Indexing pages…') : t('nextwiki', 'Add wiki') }}
+				{{ busy ? t('nextwiki', 'Adding…') : t('nextwiki', 'Add wiki') }}
 			</NcButton>
 		</form>
 	</div>

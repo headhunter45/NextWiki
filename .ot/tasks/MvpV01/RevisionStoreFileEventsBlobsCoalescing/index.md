@@ -2,10 +2,10 @@
 id: ca55a924-98f6-4535-83d8-6f32c8a4f883
 title: Revision store: file events, blobs, coalescing, history
 type: feature
-status: in_progress
+status: completed
 size: large
 created_at: 2026-12-27T00:16:55.409113+00:00
-updated_at: 2026-12-27T20:46:55.618934+00:00
+updated_at: 2027-01-01T03:31:18.031507+00:00
 parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude

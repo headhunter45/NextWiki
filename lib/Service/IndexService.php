@@ -78,6 +78,74 @@ class IndexService {
 	}
 
 	/**
+	 * Every markdown page path in the wiki folder, sorted, for indexing in
+	 * chunks.
+	 *
+	 * @return list<string>
+	 */
+	public function markdownPaths(Wiki $wiki): array {
+		$paths = [];
+		foreach ($this->walk($this->wikis->rootFolder($wiki), '') as $relative => $node) {
+			if ($node instanceof File && PathUtil::isMarkdown($relative)) {
+				$paths[] = $relative;
+			}
+		}
+		sort($paths);
+		return $paths;
+	}
+
+	/**
+	 * Indexes the given page paths; a file that fails is logged and skipped.
+	 *
+	 * @param list<string> $paths
+	 * @return int how many were indexed
+	 */
+	public function indexPaths(Wiki $wiki, array $paths): int {
+		$root = $this->wikis->rootFolder($wiki);
+		$count = 0;
+		foreach ($paths as $relative) {
+			try {
+				$node = $root->get($relative);
+				if ($node instanceof File) {
+					$this->upsert($wiki, $node, $relative, $wiki->getOwnerId(), Revision::SOURCE_IMPORT, null);
+					$count++;
+				}
+			} catch (\Throwable $e) {
+				$this->logger->warning('NextWiki could not index ' . $relative . ': ' . $e->getMessage(), ['exception' => $e]);
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * The last step of a chunked index: pages whose file is gone are marked
+	 * deleted, and files that appeared without a page are indexed.
+	 *
+	 * @param list<string> $paths every page path in the folder now
+	 * @return array{deleted: int, added: int}
+	 */
+	public function reconcile(Wiki $wiki, array $paths): array {
+		$present = array_fill_keys($paths, true);
+		$known = [];
+		$deleted = 0;
+		foreach ($this->pages->findByWiki($wiki->getId()) as $page) {
+			if ($page->getDeletedAt() !== null) {
+				continue;
+			}
+			if (isset($present[$page->getPath()])) {
+				$known[$page->getPath()] = true;
+			} else {
+				$this->markDeleted($page);
+				$deleted++;
+			}
+		}
+		$missing = array_values(array_filter($paths, fn (string $path) => !isset($known[$path])));
+		$added = $missing === [] ? 0 : $this->indexPaths($wiki, $missing);
+		$this->invalidateFiles($wiki);
+		return ['deleted' => $deleted, 'added' => $added];
+	}
+
+	/**
 	 * Indexes one markdown file and records its content as a revision.
 	 */
 	public function upsert(Wiki $wiki, File $file, string $relative, ?string $author, string $source, ?string $message): Page {

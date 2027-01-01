@@ -362,3 +362,14 @@
 }
 /* The dock icon points at the sidebar, which sits on the left in right-to-left languages. */
 [dir="rtl"] .nw-sidebar-toggle__icon { transform: scaleX(-1); }
+
+/* A wiki whose pages are still being read in the background */
+.nw-index-progress {
+	max-width: 700px;
+	margin: 16px 24px 0 56px;
+	padding: 12px 16px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 8px);
+}
+.nw-index-progress p { margin: 0 0 8px; }
+.nw-index-progress p:last-child { margin: 8px 0 0; }

@@ -2,10 +2,10 @@
 id: 36b0f1a6-7719-4653-8947-1808419aa665
 title: Scaffold the Nextcloud app
 type: chore
-status: in_progress
+status: completed
 size: medium
 created_at: 2026-12-27T00:16:54.698797+00:00
-updated_at: 2026-12-27T20:46:55.145307+00:00
+updated_at: 2027-01-01T03:31:18.248505+00:00
 parent: d1219346-1889-46a0-855c-5c2a8188072b
 author:
   name: Claude

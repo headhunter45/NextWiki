@@ -69,6 +69,7 @@
 		</NcAppNavigation>
 		<NcAppContent :class="{ 'nw-has-sidebar': sidebarView, 'nw-sidebar-open': sidebarView && sidebarOpen }">
 			<SidebarToggle />
+			<IndexProgress />
 			<RouterView />
 		</NcAppContent>
 		<WikiSidebar />
@@ -94,6 +95,7 @@ import BookOpenVariantIcon from 'vue-material-design-icons/BookOpenVariant.vue'
 import CogIcon from 'vue-material-design-icons/Cog.vue'
 import FilePlusIcon from 'vue-material-design-icons/FilePlus.vue'
 import PublishIcon from 'vue-material-design-icons/Publish.vue'
+import IndexProgress from './components/IndexProgress.vue'
 import NewPageDialog from './components/NewPageDialog.vue'
 import PageTree from './components/PageTree.vue'
 import PluginStatusList from './components/PluginStatusList.vue'

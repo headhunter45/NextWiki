@@ -42,6 +42,14 @@ export interface ExportNavNode {
 
 export type PendingChange = 'new' | 'edited' | 'moved' | 'deleted'
 
+/** Progress of indexing a wiki's pages in chunks on the server. */
+export interface IndexState {
+	state: 'queued' | 'running' | 'done' | 'failed'
+	done: number
+	total: number
+	error: string | null
+}
+
 /** A large publish that runs in chunks on the server. */
 export interface PublishJob {
 	id: number
@@ -153,12 +161,13 @@ async function call<T>(promise: Promise<{ data: T }>): Promise<T> {
 
 export const api = {
 	listWikis: () => call<{ wikis: Wiki[] }>(axios.get(base('/wikis'))).then((r) => r.wikis),
-	createWiki: (path: string, title?: string) => call<{ wiki: Wiki, indexed: { pages: number } }>(axios.post(base('/wikis'), { path, title })),
-	getWiki: (id: number) => call<{ wiki: Wiki, rootPath: string, obsidian: ObsidianSettings }>(axios.get(base(`/wikis/${id}`))),
+	createWiki: (path: string, title?: string) => call<{ wiki: Wiki, indexing: IndexState }>(axios.post(base('/wikis'), { path, title })),
+	getWiki: (id: number) => call<{ wiki: Wiki, rootPath: string, obsidian: ObsidianSettings, indexing?: IndexState | null }>(axios.get(base(`/wikis/${id}`))),
 	updateWiki: (id: number, settings: Partial<Pick<Wiki, 'title' | 'homePage' | 'publicEnabled' | 'publicSlug' | 'publishDefault'> & Omit<WikiSettings, 'approvedScripts'>>) =>
 		call<{ wiki: Wiki }>(axios.put(base(`/wikis/${id}`), settings)).then((r) => r.wiki),
 	deleteWiki: (id: number) => call(axios.delete(base(`/wikis/${id}`))),
-	reindex: (id: number) => call<{ indexed: { pages: number, deleted: number } }>(axios.post(base(`/wikis/${id}/reindex`))),
+	reindex: (id: number) => call<{ indexing: IndexState }>(axios.post(base(`/wikis/${id}/reindex`))).then((r) => r.indexing),
+	stepIndexJob: (id: number) => call<{ indexing: IndexState | null }>(axios.post(base(`/wikis/${id}/index-job`))).then((r) => r.indexing),
 	listPages: (id: number) => call<{ pages: PageInfo[], files: string[] }>(axios.get(base(`/wikis/${id}/pages`))),
 	createPage: (id: number, path: string, content = '') => call<{ page: PageInfo }>(axios.post(base(`/wikis/${id}/pages`), { path, content })).then((r) => r.page),
 	getPage: (id: number, path: string) => call<PageDetail>(axios.get(base(`/wikis/${id}/page`), { params: { path } })),
