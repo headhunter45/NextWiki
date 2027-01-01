@@ -12,7 +12,12 @@ import type { BaseRow } from './render/bases/engine.ts'
 import type { PublicPageSummary, PublicSite } from './publicContext.ts'
 
 export const site = reactive({
+	/** `s` for the public site, `l` for a private share link. */
+	kind: 's' as 's' | 'l',
+	/** The site's slug or the link's token. */
 	slug: '',
+	/** A share link whose password this browser hasn't given yet. */
+	locked: false,
 	title: '',
 	homePage: null as string | null,
 	pages: [] as PublicPageSummary[],
@@ -24,26 +29,56 @@ export const site = reactive({
 const contentCache = new Map<string, Promise<string | null>>()
 
 export function apiBase(): string {
-	return generateUrl(`/apps/nextwiki/api/public/${site.slug}`)
+	return site.kind === 'l'
+		? generateUrl(`/apps/nextwiki/api/link/${site.slug}`)
+		: generateUrl(`/apps/nextwiki/api/public/${site.slug}`)
 }
 
 export function siteBase(): string {
-	return generateUrl(`/apps/nextwiki/s/${site.slug}/`)
+	return generateUrl(`/apps/nextwiki/${site.kind}/${site.slug}/`)
 }
 
-export async function loadSite(slug: string): Promise<void> {
+export async function loadSite(slug: string, kind: 's' | 'l' = 's', locked = false): Promise<void> {
 	site.slug = slug
+	site.kind = kind
+	site.locked = locked
+	if (locked) {
+		site.loaded = true
+		return
+	}
 	try {
 		const { data } = await axios.get(`${apiBase()}/pages`)
 		site.title = data.wiki.title
 		site.homePage = data.wiki.homePage
 		site.pages = data.pages
 		site.files = data.files
-	} catch {
-		site.error = 'This wiki is not available.'
+	} catch (e) {
+		if ((e as { response?: { status?: number } }).response?.status === 401) {
+			site.locked = true
+		} else {
+			site.error = 'This wiki is not available.'
+		}
 	} finally {
 		site.loaded = true
 	}
+}
+
+/**
+ * Gives a share link's password. Resolves to false when it is wrong.
+ */
+export async function unlock(password: string): Promise<boolean> {
+	try {
+		await axios.post(`${apiBase()}/unlock`, { password })
+	} catch (e) {
+		if ((e as { response?: { status?: number } }).response?.status === 403) {
+			return false
+		}
+		throw e
+	}
+	contentCache.clear()
+	site.loaded = false
+	await loadSite(site.slug, site.kind, false)
+	return true
 }
 
 export function loadPublished(path: string): Promise<string | null> {

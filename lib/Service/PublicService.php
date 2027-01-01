@@ -41,6 +41,20 @@ class PublicService {
 	}
 
 	/**
+	 * Published pages a share link shows: every published page in its folder,
+	 * whether or not the page or the wiki is public, since the link itself
+	 * is the permission.
+	 *
+	 * @return list<Page>
+	 */
+	public function linkPages(Wiki $wiki, string $folder): array {
+		return array_values(array_filter(
+			$this->pages->findPublishedByWiki($wiki->getId()),
+			fn (Page $page) => ShareLinkService::covers($folder, self::path($page)),
+		));
+	}
+
+	/**
 	 * Paths visitors may link to: public pages and their attachments.
 	 *
 	 * @param list<Page> $pages
@@ -63,8 +77,16 @@ class PublicService {
 	 * @throws NotFoundException
 	 */
 	public function page(Wiki $wiki, string $path): Page {
+		return self::pageIn($this->publicPages($wiki), $path);
+	}
+
+	/**
+	 * @param list<Page> $pages
+	 * @throws NotFoundException
+	 */
+	public static function pageIn(array $pages, string $path): Page {
 		$path = PathUtil::normalize($path);
-		foreach ($this->publicPages($wiki) as $page) {
+		foreach ($pages as $page) {
 			if (self::path($page) === $path) {
 				return $page;
 			}
@@ -95,8 +117,19 @@ class PublicService {
 	 * @throws NotFoundException
 	 */
 	public function attachment(Wiki $wiki, string $path): array {
+		return $this->attachmentIn($this->publicPages($wiki), $path);
+	}
+
+	/**
+	 * Finds an attachment in the manifests of the given pages.
+	 *
+	 * @param list<Page> $pages
+	 * @return array{content: string, mime: string, size: int, hash: string}
+	 * @throws NotFoundException
+	 */
+	public function attachmentIn(array $pages, string $path): array {
 		$path = PathUtil::normalize($path);
-		$entry = self::findInManifests($this->publicPages($wiki), $path);
+		$entry = self::findInManifests($pages, $path);
 		if ($entry === null || !$this->blobs->has($entry['hash'])) {
 			throw new NotFoundException('File not found');
 		}

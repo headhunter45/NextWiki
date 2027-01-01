@@ -21,6 +21,9 @@
 - When the desktop client leaves a conflicting copy of a page, editors see a banner
   on the page. It shows the differences and can keep the page, use the copy, or
   merge the two, and then moves the copy to the trash.
+- Share links in the wiki settings show the published pages of the whole wiki or
+  one folder to anyone with the link, with an optional password and expiry date.
+  They work even when the public site is off, and never show the working copy.
 - Adding a wiki no longer waits for every page to be read. The wiki opens at once,
   its pages are read 100 at a time in the background, and the wiki shows how far it
   is, with pages appearing as they are read. Reindexing from the wiki settings works

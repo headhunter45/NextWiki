@@ -142,6 +142,19 @@ export interface ConflictCopy {
 	size: number
 }
 
+export interface ShareLink {
+	token: string
+	/** '' for the whole wiki. */
+	folder: string
+	label: string
+	hasPassword: boolean
+	/** Unix seconds. */
+	expiresAt: number | null
+	expired: boolean
+	createdBy: string
+	createdAt: number
+}
+
 export interface Conflict {
 	content: string
 	etag: string
@@ -216,6 +229,10 @@ export const api = {
 		call<{ path: string, content: string, mtime: number, base: string | null }>(axios.get(base(`/wikis/${id}/page/conflict`), { params: { path, copy } })),
 	resolveConflictCopy: (id: number, path: string, copy: string, content: string | null, etag: string | null) =>
 		call<{ page: PageInfo, working: { content: string, etag: string }, head: Revision, conflicts: ConflictCopy[] }>(axios.post(base(`/wikis/${id}/page/conflict`), { path, copy, content, etag })),
+	shareLinks: (id: number) => call<{ links: ShareLink[] }>(axios.get(base(`/wikis/${id}/share-links`))),
+	createShareLink: (id: number, folder: string, label: string, password: string | null, expiresAt: number | null) =>
+		call<{ token: string, links: ShareLink[] }>(axios.post(base(`/wikis/${id}/share-links`), { folder, label, password, expiresAt })),
+	deleteShareLink: (id: number, token: string) => call<{ links: ShareLink[] }>(axios.delete(base(`/wikis/${id}/share-links/${token}`))),
 	script: (id: number, path: string) => call<{ path: string, hash: string, approved: boolean, content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })),
 	approvedScript: (id: number, path: string) =>
 		call<{ content: string | null }>(axios.get(base(`/wikis/${id}/script`), { params: { path } })).then((r) => r.content).catch(() => null),

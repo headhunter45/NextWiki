@@ -16,6 +16,7 @@ use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\ConflictCopyService;
 use OCA\NextWiki\Service\ConflictException;
 use OCA\NextWiki\Service\DataFileService;
+use OCA\NextWiki\Service\ShareLinkService;
 use OCA\NextWiki\Service\ExportService;
 use OCA\NextWiki\Service\ForbiddenException;
 use OCA\NextWiki\Service\IndexJobService;
@@ -58,6 +59,7 @@ class ApiController extends Controller {
 		private IndexJobService $indexJobs,
 		private DataFileService $dataFiles,
 		private ConflictCopyService $conflictCopies,
+		private ShareLinkService $shareLinks,
 		private BlobStore $blobs,
 		private ExportService $exporter,
 		private IAppManager $apps,
@@ -137,7 +139,38 @@ class ApiController extends Controller {
 		return $this->handle(function () use ($wikiId) {
 			$this->wikis->delete($this->editable($wikiId));
 			$this->indexJobs->forget($wikiId);
+			$this->shareLinks->forget($wikiId);
 			return ['deleted' => true];
+		});
+	}
+
+	/**
+	 * The wiki's private share links. Editors only, since a link shows
+	 * published pages to anyone who has it.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/wikis/{wikiId}/share-links')]
+	public function shareLinks(int $wikiId): JSONResponse {
+		return $this->handle(fn () => ['links' => $this->shareLinks->list($this->editable($wikiId))]);
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/wikis/{wikiId}/share-links')]
+	public function createShareLink(int $wikiId, string $folder = '', string $label = '', ?string $password = null, ?int $expiresAt = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $folder, $label, $password, $expiresAt) {
+			$wiki = $this->editable($wikiId);
+			$token = $this->shareLinks->create($wiki, $folder, $label, $password, $expiresAt, $this->uid());
+			return ['token' => $token, 'links' => $this->shareLinks->list($wiki)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'DELETE', url: '/api/wikis/{wikiId}/share-links/{token}')]
+	public function deleteShareLink(int $wikiId, string $token): JSONResponse {
+		return $this->handle(function () use ($wikiId, $token) {
+			$wiki = $this->editable($wikiId);
+			$this->shareLinks->delete($wiki, $token);
+			return ['links' => $this->shareLinks->list($wiki)];
 		});
 	}
 

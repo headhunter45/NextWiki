@@ -15,3 +15,6 @@
 @media (max-width: 800px) {
 	.nw-public { grid-template-columns: minmax(0, 1fr); }
 }
+.nw-public-unlock { max-width: 360px; margin: 64px auto; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.nw-public-unlock h1 { font-size: 1.5em; font-weight: bold; }
+.nw-public-error { color: var(--color-error-text, var(--color-error)); }

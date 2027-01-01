@@ -12,10 +12,11 @@ import PublicPage from './views/PublicPage.vue'
 import './styles/content.css'
 import './styles/public.css'
 
-const config = loadState<{ slug: string, title: string, path: string }>('nextwiki', 'public')
+const config = loadState<{ kind?: 's' | 'l', slug: string, title: string, path: string, locked?: boolean }>('nextwiki', 'public')
+const kind = config.kind ?? 's'
 
 const router = createRouter({
-	history: createWebHistory(generateUrl(`/apps/nextwiki/s/${config.slug}/`)),
+	history: createWebHistory(generateUrl(`/apps/nextwiki/${kind}/${config.slug}/`)),
 	routes: [
 		{ path: '/:path(.*)', name: 'public-page', component: PublicPage, props: (route) => ({ path: String(route.params.path ?? '') }) },
 	],
@@ -24,4 +25,4 @@ const router = createRouter({
 	},
 })
 
-createApp(PublicApp, { slug: config.slug, title: config.title }).use(router).mount('#nextwiki-public')
+createApp(PublicApp, { slug: config.slug, title: config.title, kind, locked: config.locked ?? false }).use(router).mount('#nextwiki-public')

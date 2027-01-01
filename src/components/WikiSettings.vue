@@ -55,6 +55,9 @@
 				</NcButton>
 			</div>
 
+			<h3>{{ t('nextwiki', 'Share links') }}</h3>
+			<ShareLinks :wiki-id="wiki.id" />
+
 			<h3>{{ t('nextwiki', 'Static site export') }}</h3>
 			<p class="nw-muted">
 				{{ t('nextwiki', 'Writes the public pages as a static website (HTML, CSS, a small script and attachments) into a folder outside the wiki. Copy that folder to your web host. Only published versions are exported.') }}
@@ -135,6 +138,7 @@ import { useRouter } from 'vue-router'
 import { api, type Wiki } from '../api.ts'
 import PluginStatusList from './PluginStatusList.vue'
 import { loadWikis, openWiki, state } from '../store.ts'
+import ShareLinks from './ShareLinks.vue'
 
 const props = defineProps<{ wiki: Wiki }>()
 

@@ -3,7 +3,18 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div class="nw-public">
+	<form v-if="site.loaded && site.locked" class="nw-public-unlock" @submit.prevent="submit">
+		<h1>{{ t('nextwiki', 'Protected wiki') }}</h1>
+		<p>{{ t('nextwiki', 'This link is protected with a password.') }}</p>
+		<NcPasswordField v-model="password" :label="t('nextwiki', 'Password')" autocomplete="current-password" />
+		<p v-if="wrong" class="nw-public-error">
+			{{ t('nextwiki', 'That password is not right.') }}
+		</p>
+		<NcButton type="submit" variant="primary" :disabled="busy || !password">
+			{{ t('nextwiki', 'Open') }}
+		</NcButton>
+	</form>
+	<div v-else class="nw-public">
 		<nav class="nw-public-nav" :aria-label="t('nextwiki', 'Pages')">
 			<RouterLink class="nw-public-title" to="/">
 				{{ site.title || title }}
@@ -18,14 +29,32 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, onMounted } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
+import { computed, onMounted, ref } from 'vue'
 import PublicTreeNode from './components/PublicTreeNode.vue'
-import { loadSite, site, treePages } from './publicStore.ts'
+import { loadSite, site, treePages, unlock } from './publicStore.ts'
 import { buildTree } from './tree.ts'
 
-const props = defineProps<{ slug: string, title: string }>()
+const props = withDefaults(defineProps<{ slug: string, title: string, kind?: 's' | 'l', locked?: boolean }>(), { kind: 's', locked: false })
 
 const tree = computed(() => buildTree(treePages(), site.homePage))
 
-onMounted(() => loadSite(props.slug))
+const password = ref('')
+const wrong = ref(false)
+const busy = ref(false)
+
+async function submit() {
+	busy.value = true
+	wrong.value = false
+	try {
+		wrong.value = !(await unlock(password.value))
+	} catch {
+		site.error = t('nextwiki', 'This wiki is not available.')
+	} finally {
+		busy.value = false
+	}
+}
+
+onMounted(() => loadSite(props.slug, props.kind, props.locked))
 </script>
