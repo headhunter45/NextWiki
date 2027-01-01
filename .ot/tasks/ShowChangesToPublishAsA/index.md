@@ -2,10 +2,10 @@
 id: c7a3e91f-1813-439e-97c7-429334cfb01c
 title: Show Changes to publish as a folder tree
 type: feature
-status: planned
+status: completed
 size: medium
 created_at: 2026-12-30T14:47:04.451844+00:00
-updated_at: 2026-12-30T14:47:34.007183+00:00
+updated_at: 2027-01-01T01:08:54.875344+00:00
 parent: 2b3bbd04-8150-4cac-85f9-bcbcd0545e8e
 author:
   name: Tom Hicks
