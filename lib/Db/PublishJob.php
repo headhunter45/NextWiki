@@ -103,6 +103,7 @@ class PublishJob extends Entity implements JsonSerializable {
 			'total' => $this->getTotal(),
 			'done' => $this->getDone(),
 			'published' => $this->getPublished(),
+			'skipped' => $this->getDone() - $this->getPublished(),
 			'error' => $this->getError(),
 			// The pages still to publish, so the list can show them as publishing.
 			'pageIds' => array_slice($this->getPageIdList(), $this->getDone()),

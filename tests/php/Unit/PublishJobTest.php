@@ -69,7 +69,7 @@ class PublishJobTest extends TestCase {
 		$service = $this->service();
 		$this->publisher->expects($this->once())->method('publishMany')->with($this->anything(), [1, 2, 3])->willReturn([1, 2, 3]);
 		$this->mapper->expects($this->never())->method('insert');
-		$this->assertSame(['published' => 3, 'pageIds' => [1, 2, 3]], $service->start($this->wiki(), [1, 2, 3], null, 'tom'));
+		$this->assertSame(['published' => 3, 'pageIds' => [1, 2, 3], 'skipped' => 0], $service->start($this->wiki(), [1, 2, 3], null, 'tom'));
 	}
 
 	public function testLargeBatchesStartAJobAndPublishTheFirstChunk(): void {
