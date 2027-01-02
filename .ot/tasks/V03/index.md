@@ -24,7 +24,7 @@ High-level goals and deliverables for this initiative.
 Working order, chosen in triage on Jan 2:
 
 - [x] Static site export
-- [ ] Auto-publish mode for personal wikis (small)
+- [x] Auto-publish mode for personal wikis (small)
 - [ ] Permalinks and redirects on the public site (small)
 - [ ] Retention settings for coalesced history (medium)
 - [ ] Obsidian can edit: document it and show where changes came from (small)

@@ -22,10 +22,10 @@
 				<NcButton :disabled="saving" @click="close">
 					{{ t('nextwiki', 'Close') }}
 				</NcButton>
-				<NcButton :disabled="saving || !changedFromFile" @click="save()">
+				<NcButton :variant="autoPublish ? 'primary' : 'secondary'" :disabled="saving || !changedFromFile" @click="save()">
 					{{ t('nextwiki', 'Save') }}
 				</NcButton>
-				<NcButton variant="primary" :disabled="saving" @click="saveAndPublish">
+				<NcButton v-if="!autoPublish" variant="primary" :disabled="saving" @click="saveAndPublish">
 					{{ narrow ? t('nextwiki', 'Publish') : t('nextwiki', 'Save and publish') }}
 				</NcButton>
 			</div>
@@ -151,12 +151,14 @@ const resumeDraft = ref(!!props.detail.draft?.content && props.detail.draft.cont
 const resumeWhen = computed(() => (props.detail.draft ? relative(props.detail.draft.updatedAt) : ''))
 
 const changedFromFile = computed(() => content.value !== baseContent.value)
+/** This wiki publishes every save, so Save is the only button needed. */
+const autoPublish = computed(() => state.current?.wiki.settings?.autoPublish === true)
 const stateText = computed(() => {
 	if (saving.value) {
 		return t('nextwiki', 'Saving…')
 	}
 	if (!changedFromFile.value) {
-		return t('nextwiki', 'No unsaved changes')
+		return autoPublish.value ? t('nextwiki', 'Saving publishes right away') : t('nextwiki', 'No unsaved changes')
 	}
 	if (draftSavedAt.value) {
 		return t('nextwiki', 'Your edits are kept privately until you save')

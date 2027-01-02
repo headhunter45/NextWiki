@@ -55,6 +55,14 @@
 				</NcButton>
 			</div>
 
+			<h3>{{ t('nextwiki', 'Publishing') }}</h3>
+			<NcCheckboxRadioSwitch v-model="autoPublish" type="switch">
+				{{ t('nextwiki', 'Publish every save') }}
+			</NcCheckboxRadioSwitch>
+			<p class="nw-muted">
+				{{ t('nextwiki', 'For a personal wiki with no review step. Every save, from the web, Obsidian or the Files app, goes live at once, and deleted or moved pages change for readers right away. Changes waiting from before stay waiting until you publish them.') }}
+			</p>
+
 			<h3>{{ t('nextwiki', 'Share links') }}</h3>
 			<ShareLinks :wiki-id="wiki.id" />
 
@@ -150,6 +158,7 @@ const homePage = ref<string | null>(props.wiki.homePage)
 const slug = ref(props.wiki.publicSlug ?? '')
 const publicEnabled = ref(props.wiki.publicEnabled)
 const publishDefault = ref<'opt-in' | 'all'>(props.wiki.publishDefault)
+const autoPublish = ref(props.wiki.settings?.autoPublish === true)
 const folderNotes = ref<'beside' | 'inside'>(props.wiki.settings?.folderNotes ?? 'beside')
 const propertyFiles = ref<string[]>(props.wiki.settings?.propertyFiles ?? [])
 const scriptPath = ref<string | null>(null)
@@ -178,6 +187,7 @@ async function save() {
 			folderNotes: folderNotes.value,
 			propertyFiles: propertyFiles.value,
 			exportFolder: exportFolder.value.trim() || null,
+			autoPublish: autoPublish.value,
 		})
 		await api.updateWiki(props.wiki.id, { publicEnabled: publicEnabled.value })
 		await Promise.all([loadWikis(), openWiki(props.wiki.id, true)])
