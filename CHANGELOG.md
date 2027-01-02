@@ -52,6 +52,8 @@
   every version from the last week, one a day for a month, then one a week.
   Published, named, first and current versions always stay. Keeping every
   version stays the default.
+- Editing a wiki in Obsidian is documented as a supported way to work. Changes to
+  publish and the page header mark changes saved outside the wiki editor.
 
 ## Changed
 

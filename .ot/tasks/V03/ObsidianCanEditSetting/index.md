@@ -2,10 +2,10 @@
 id: b822c650-1d1f-4330-9080-2885f18b2f59
 title: Obsidian can edit setting
 type: feature
-status: planned
+status: completed
 size: small
 created_at: 2026-12-27T20:47:01.708099+00:00
-updated_at: 2027-01-02T05:37:13.506020+00:00
+updated_at: 2027-01-02T05:49:48.545340+00:00
 parent: 0d5f793f-d5de-40c8-89b2-f4e45826477a
 author:
   name: Claude

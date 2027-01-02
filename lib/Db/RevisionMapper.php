@@ -111,4 +111,25 @@ class RevisionMapper extends QBMapper {
 		$result->closeCursor();
 		return $found;
 	}
+
+	/**
+	 * Where each revision came from, for a list of revision ids.
+	 *
+	 * @param list<int> $ids
+	 * @return array<int, string> id => source
+	 */
+	public function sourcesByIds(array $ids): array {
+		$out = [];
+		foreach (array_chunk(array_values(array_unique($ids)), 500) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('id', 'source')->from($this->getTableName())
+				->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			$result = $qb->executeQuery();
+			while ($row = $result->fetch()) {
+				$out[(int)$row['id']] = (string)$row['source'];
+			}
+			$result->closeCursor();
+		}
+		return $out;
+	}
 }

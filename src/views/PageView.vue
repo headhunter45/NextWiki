@@ -46,6 +46,7 @@
 								<span>{{ t('nextwiki', 'Published {when} by {who}', { when: relative(detail.published.revision.updatedAt), who: detail.page.publishedBy ?? '?' }) }}</span>
 								<span v-if="detail.published.public" class="nw-badge">{{ t('nextwiki', 'Public') }}</span>
 								<span v-if="detail.page.unpublishedChanges && !detail.deleted" class="nw-badge nw-badge-warning">{{ t('nextwiki', 'Unpublished changes') }}</span>
+								<span v-if="detail.page.unpublishedChanges && !detail.deleted && detail.head?.source === 'sync'" class="nw-muted" :title="t('nextwiki', 'Saved outside the wiki editor, for example in Obsidian or the Files app')">{{ t('nextwiki', 'Last changed outside the wiki') }}</span>
 							</template>
 							<span v-else class="nw-badge nw-badge-warning">{{ t('nextwiki', 'Not published yet') }}</span>
 							<span class="nw-muted">{{ detail.page.path }}</span>

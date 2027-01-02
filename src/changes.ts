@@ -8,11 +8,13 @@
  * can be tested and stay cheap with thousands of pending changes.
  */
 
-import type { PageInfo, PendingChange } from './api.ts'
+import type { PageInfo, PendingChange, Revision } from './api.ts'
 
 export interface ChangeItem {
 	page: PageInfo
 	change: PendingChange
+	/** Where the page's newest version came from. */
+	source?: Revision['source'] | null
 }
 
 /** One line of the list: a group heading, a folder or a change. */
