@@ -77,7 +77,7 @@ class ExportService {
 	 * What the browser needs to render the export: each page's published
 	 * markdown and the files visitors may link to.
 	 *
-	 * @return array{folder: ?string, pages: list<array{path: string, title: string, content: string, frontmatter: ?string, publishedAt: ?int}>, files: list<string>}
+	 * @return array{folder: ?string, pages: list<array{path: string, address: string, title: string, content: string, frontmatter: ?string, publishedAt: ?int}>, files: list<string>}
 	 */
 	public function plan(Wiki $wiki): array {
 		$pages = $this->exportedPages($wiki);
@@ -89,6 +89,7 @@ class ExportService {
 			}
 			$out[] = [
 				'path' => PublicService::path($page),
+				'address' => PublicService::address($page),
 				'title' => $page->getPublishedTitle() ?? $page->getTitle(),
 				'content' => $this->revisions->content($this->revisions->get($page, $revisionId)),
 				'frontmatter' => $page->getPublishedFrontmatter(),
@@ -133,8 +134,10 @@ class ExportService {
 		}
 
 		$pages = [];
+		$this->addresses = [];
 		foreach ($this->exportedPages($wiki) as $page) {
 			$pages[PublicService::path($page)] = $page;
+			$this->addresses[PublicService::path($page)] = PublicService::address($page);
 		}
 		$files = [];
 		foreach ($pages as $path => $page) {
@@ -142,7 +145,15 @@ class ExportService {
 				continue; // The browser didn't send it; leave it out rather than guess.
 			}
 			$title = $page->getPublishedTitle() ?? $page->getTitle();
-			$files[self::pageFile($path, (string)$wiki->getHomePage())] = $this->pageHtml($wiki, $path, $title, (string)$rendered[$path]['html'], $nav, (string)$wiki->getHomePage());
+			$files[$this->fileFor($path, (string)$wiki->getHomePage())] = $this->pageHtml($wiki, $path, $title, (string)$rendered[$path]['html'], $nav, (string)$wiki->getHomePage());
+		}
+		$home = (string)$wiki->getHomePage();
+		foreach (PublicService::redirects(array_values($pages)) as $from => $to) {
+			$fromFile = self::pageFile($from, '');
+			$toPath = array_search($to, $this->addresses, true);
+			if (!isset($files[$fromFile]) && is_string($toPath) && isset($rendered[$toPath])) {
+				$files[$fromFile] = self::redirectHtml($fromFile, $this->fileFor($toPath, $home));
+			}
 		}
 		$manifests = [];
 		foreach ($pages as $page) {
@@ -204,11 +215,34 @@ class ExportService {
 	 * Where a page's HTML goes: `Folder/Page/index.html`, with the home page
 	 * at the top as `index.html`.
 	 */
-	public static function pageFile(string $path, string $homePage): string {
+	/** @var array<string, string> page path => public address, for the export being written */
+	private array $addresses = [];
+
+	private function fileFor(string $path, string $homePage): string {
+		return self::pageFile($path, $homePage, $this->addresses[$path] ?? null);
+	}
+
+	public static function pageFile(string $path, string $homePage, ?string $address = null): string {
 		if ($homePage !== '' && $path === $homePage) {
 			return 'index.html';
 		}
-		return preg_replace('/\.md$/i', '', $path) . '/index.html';
+		return preg_replace('/\.md$/i', '', $address ?? $path) . '/index.html';
+	}
+
+	/**
+	 * A page that sends visitors from an old address (an alias, or the path
+	 * a permalink replaced) on to the page.
+	 */
+	public static function redirectHtml(string $fromFile, string $toFile): string {
+		$from = explode('/', $fromFile);
+		array_pop($from);
+		$href = str_repeat('../', count($from)) . preg_replace('/index\.html$/', '', $toFile);
+		$href = $href === '' ? './' : $href;
+		$e = htmlspecialchars($href, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+		return '<!DOCTYPE html>' . "\n"
+			. '<html><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+			. '<meta http-equiv="refresh" content="0; url=' . $e . '"><link rel="canonical" href="' . $e . '"></head>'
+			. '<body><a href="' . $e . '">' . $e . '</a></body></html>' . "\n";
 	}
 
 	/**
@@ -223,7 +257,7 @@ class ExportService {
 	 * @param list<array<string, mixed>> $nav
 	 */
 	private function pageHtml(Wiki $wiki, string $path, string $title, string $body, array $nav, string $homePage): string {
-		$file = self::pageFile($path, $homePage);
+		$file = $this->fileFor($path, $homePage);
 		$root = self::rootPrefix($file);
 		$e = fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 		$site = $wiki->getTitle();
@@ -264,7 +298,7 @@ class ExportService {
 			$children = is_array($node['children'] ?? null) ? array_values($node['children']) : [];
 			$html .= '<li>';
 			if ($path !== null) {
-				$href = $root . preg_replace('/index\.html$/', '', self::pageFile($path, $homePage));
+				$href = $root . preg_replace('/index\.html$/', '', $this->fileFor($path, $homePage));
 				$html .= '<a href="' . $e($href === '' ? './' : $href) . '"' . ($path === $current ? ' aria-current="page"' : '') . '>' . $e($label) . '</a>';
 			} else {
 				$html .= '<span>' . $e($label) . '</span>';

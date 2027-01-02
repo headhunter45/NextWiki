@@ -26,11 +26,13 @@ export interface WikiSettings {
 	exportFolder: string | null
 	propertyFiles: string[]
 	approvedScripts: Record<string, string>
+	/** Publish every save, for personal wikis. */
+	autoPublish?: boolean
 }
 
 export interface ExportPlan {
 	folder: string | null
-	pages: Array<{ path: string, title: string, content: string, frontmatter: string | null, publishedAt: number | null }>
+	pages: Array<{ path: string, address?: string, title: string, content: string, frontmatter: string | null, publishedAt: number | null }>
 	files: string[]
 }
 

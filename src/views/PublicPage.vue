@@ -14,7 +14,7 @@
 			</p>
 			<ul v-else class="nw-public-index">
 				<li v-for="page in site.pages" :key="page.path">
-					<RouterLink :to="`/${encodePath(page.path)}`">
+					<RouterLink :to="`/${encodePath(page.address ?? page.path)}`">
 						{{ page.title }}
 					</RouterLink>
 				</li>
@@ -41,14 +41,17 @@ import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import MarkdownView from '../components/MarkdownView.vue'
 import { encodePath, publicContext } from '../publicContext.ts'
-import { apiBase, loadPublished, publicBaseRows, publicSite, site, siteBase } from '../publicStore.ts'
+import { useRouter } from 'vue-router'
+import { apiBase, loadPublished, pageAt, publicBaseRows, publicSite, site, siteBase } from '../publicStore.ts'
 
 const props = defineProps<{ path: string }>()
 
 const markdown = ref<string | null>(null)
 const missing = ref(false)
 
-const currentPath = computed(() => props.path || site.homePage || '')
+const router = useRouter()
+/** The wiki path of the page at this address (a permalink or a path). */
+const currentPath = computed(() => (props.path ? (pageAt(props.path)?.path ?? props.path) : (site.homePage || '')))
 const title = computed(() => site.pages.find((p) => p.path === currentPath.value)?.title ?? currentPath.value.replace(/^.*\//, '').replace(/\.md$/i, ''))
 const context = computed(() => publicContext(publicSite(), currentPath.value))
 
@@ -57,6 +60,11 @@ async function load() {
 	missing.value = false
 	if (!currentPath.value) {
 		return
+	}
+	const address = props.path ? pageAt(props.path)?.address : undefined
+	if (address && address !== props.path) {
+		// Reached by its path: show the page's own address instead.
+		router.replace(`/${encodePath(address)}`)
 	}
 	const content = await loadPublished(currentPath.value)
 	if (content === null) {

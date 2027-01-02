@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\NextWiki\Listener;
 
+use OCA\NextWiki\Service\AutoPublisher;
 use OCA\NextWiki\Service\IndexService;
 use OCA\NextWiki\Service\WikiService;
 use OCA\NextWiki\Service\WriteContext;
@@ -36,6 +37,7 @@ class FileEventListener implements IEventListener {
 	public function __construct(
 		private WikiService $wikis,
 		private IndexService $index,
+		private AutoPublisher $autoPublisher,
 		private IUserSession $userSession,
 		private LoggerInterface $logger,
 	) {
@@ -66,7 +68,8 @@ class FileEventListener implements IEventListener {
 			}
 			$wiki = $this->wikis->get($match['wiki']);
 			if (PathUtil::isMarkdown($relative)) {
-				$this->index->upsert($wiki, $node, $relative, $this->userSession->getUser()?->getUID(), WriteContext::source(), WriteContext::message());
+				$page = $this->index->upsert($wiki, $node, $relative, $this->userSession->getUser()?->getUID(), WriteContext::source(), WriteContext::message());
+				$this->autoPublisher->changed($wiki, $page, $this->userSession->getUser()?->getUID());
 			} else {
 				$this->index->invalidateFiles($wiki);
 			}
@@ -89,6 +92,7 @@ class FileEventListener implements IEventListener {
 				// Could be a folder (no reliable type on a deleted node).
 				$this->index->markFolderDeleted($wiki, $relative);
 			}
+			$this->autoPublisher->changedUnder($wiki, $relative, $this->userSession->getUser()?->getUID());
 		}
 	}
 
@@ -109,6 +113,7 @@ class FileEventListener implements IEventListener {
 			}
 			if (isset($toMatches[$wikiId])) {
 				$this->index->moved($wiki, $relativeFrom, $toMatches[$wikiId]);
+				$this->autoPublisher->changedUnder($wiki, $toMatches[$wikiId], $this->userSession->getUser()?->getUID());
 			} elseif ($source instanceof Folder || $target instanceof Folder) {
 				$this->index->markFolderDeleted($wiki, $relativeFrom);
 			} else {
@@ -127,7 +132,8 @@ class FileEventListener implements IEventListener {
 			}
 			$wiki = $this->wikis->get($wikiId);
 			if ($target instanceof File && PathUtil::isMarkdown($relativeTo)) {
-				$this->index->upsert($wiki, $target, $relativeTo, $this->userSession->getUser()?->getUID(), WriteContext::source(), null);
+				$page = $this->index->upsert($wiki, $target, $relativeTo, $this->userSession->getUser()?->getUID(), WriteContext::source(), null);
+				$this->autoPublisher->changed($wiki, $page, $this->userSession->getUser()?->getUID());
 			} elseif ($target instanceof Folder) {
 				$this->index->reindex($wiki);
 			} else {

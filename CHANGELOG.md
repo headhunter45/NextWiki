@@ -42,6 +42,12 @@
 - Plugins can read, add and change rows of CSV and JSON data files with
   `helpers.readRows`, `helpers.addRow` and `helpers.updateRows`. The file keeps its
   format: untouched CSV rows stay as written, and JSON keeps its indentation.
+- Wiki settings can publish every save, for personal wikis. Saves from the web,
+  Obsidian or the Files app go live at once, and deletes and moves do too.
+- A page's `permalink` property sets its address on the public site, share links
+  and the static export, and each entry in `aliases` redirects there, as in
+  Obsidian Publish. Old paths redirect too. Both take effect when the page is
+  published.
 
 ## Changed
 
