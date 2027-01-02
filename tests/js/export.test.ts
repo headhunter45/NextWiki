@@ -21,4 +21,9 @@ describe('export paths', () => {
 		expect(relativeUrl(from, 'attachments/diagram.png')).toBe('../../attachments/diagram.png')
 		expect(relativeUrl('index.html', 'attachments/a b.png')).toBe('./attachments/a%20b.png')
 	})
+
+	it('writes pages with a permalink to its folder', () => {
+		expect(outFile('Guides/Setup.md', 'Home.md', 'setup')).toBe('setup/index.html')
+		expect(pageLink('index.html', 'Guides/Setup.md', 'Home.md', undefined, 'setup')).toBe('./setup/')
+	})
 })

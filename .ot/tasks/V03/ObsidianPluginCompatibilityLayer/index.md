@@ -16,18 +16,5 @@ tags:
 
 # Obsidian plugin compatibility layer
 
-## Summary
-
-Describe the user-facing feature or enhancement.
-
-## Requirements
-
-- [ ] Requirement 1
-- [ ] Requirement 2
-
-## Design / Technical Notes
-
-Architecture decisions and technical implementation details.
-
 ## Overview
 Stand-in for the obsidian module so community plugins run unchanged.
