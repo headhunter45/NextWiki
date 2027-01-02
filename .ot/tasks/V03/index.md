@@ -25,7 +25,7 @@ Working order, chosen in triage on Jan 2:
 
 - [x] Static site export
 - [x] Auto-publish mode for personal wikis (small)
-- [ ] Permalinks and redirects on the public site (small)
+- [x] Permalinks and redirects on the public site (small)
 - [ ] Retention settings for coalesced history (medium)
 - [ ] Obsidian can edit: document it and show where changes came from (small)
 - [ ] Obsidian plugin compatibility layer (large; which plugins first is Tom's call)

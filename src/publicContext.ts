@@ -7,6 +7,8 @@ import { defaultDirectives, type DirectiveRegistry, type RenderContext } from '.
 
 export interface PublicPageSummary {
 	path: string
+	/** Where visitors find it: its permalink, or its path. */
+	address?: string
 	title: string
 	frontmatter: string | null
 	publishedAt: number | null
@@ -21,6 +23,8 @@ export interface PublicSite {
 	files: string[]
 	loadPublished: (path: string) => Promise<string | null>
 	directives?: DirectiveRegistry
+	/** A page's public address (its permalink), when it differs from its path. */
+	addressOf?: (path: string) => string | undefined
 }
 
 export function encodePath(path: string): string {
@@ -38,7 +42,7 @@ export function publicContext(site: PublicSite, path: string): RenderContext {
 	return {
 		path,
 		files: site.files,
-		pageHref: (target, fragment) => `${site.base}${encodePath(target)}${fragment ? `#${fragment}` : ''}`,
+		pageHref: (target, fragment) => `${site.base}${encodePath(site.addressOf?.(target) ?? target)}${fragment ? `#${fragment}` : ''}`,
 		fileUrl: (target) => (visible.has(target) ? `${site.api}/file?path=${encodeURIComponent(target)}` : null),
 		loadNote: async (target) => (visible.has(target) ? site.loadPublished(target) : null),
 		directives: (site.directives ?? defaultDirectives()).publicOnly(),

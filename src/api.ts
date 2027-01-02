@@ -32,7 +32,7 @@ export interface WikiSettings {
 
 export interface ExportPlan {
 	folder: string | null
-	pages: Array<{ path: string, title: string, content: string, frontmatter: string | null, publishedAt: number | null }>
+	pages: Array<{ path: string, address?: string, title: string, content: string, frontmatter: string | null, publishedAt: number | null }>
 	files: string[]
 }
 
