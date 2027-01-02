@@ -63,6 +63,17 @@
 				{{ t('nextwiki', 'For a personal wiki with no review step. Every save, from the web, Obsidian or the Files app, goes live at once, and deleted or moved pages change for readers right away. Changes waiting from before stay waiting until you publish them.') }}
 			</p>
 
+			<h3>{{ t('nextwiki', 'History') }}</h3>
+			<NcCheckboxRadioSwitch v-model="historyRetention" value="all" name="history-retention" type="radio">
+				{{ t('nextwiki', 'Keep every version') }}
+			</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="historyRetention" value="thin" name="history-retention" type="radio">
+				{{ t('nextwiki', 'Thin old versions') }}
+			</NcCheckboxRadioSwitch>
+			<p class="nw-muted">
+				{{ t('nextwiki', 'Thinning keeps every version from the last week, the last version of each day for a month, and the last version of each week after that. Published versions, versions you named, and each page\'s first and current versions always stay. It runs once a day, and removed versions can\'t be brought back.') }}
+			</p>
+
 			<h3>{{ t('nextwiki', 'Share links') }}</h3>
 			<ShareLinks :wiki-id="wiki.id" />
 
@@ -159,6 +170,7 @@ const slug = ref(props.wiki.publicSlug ?? '')
 const publicEnabled = ref(props.wiki.publicEnabled)
 const publishDefault = ref<'opt-in' | 'all'>(props.wiki.publishDefault)
 const autoPublish = ref(props.wiki.settings?.autoPublish === true)
+const historyRetention = ref<'all' | 'thin'>(props.wiki.settings?.historyRetention === 'thin' ? 'thin' : 'all')
 const folderNotes = ref<'beside' | 'inside'>(props.wiki.settings?.folderNotes ?? 'beside')
 const propertyFiles = ref<string[]>(props.wiki.settings?.propertyFiles ?? [])
 const scriptPath = ref<string | null>(null)
@@ -188,6 +200,7 @@ async function save() {
 			propertyFiles: propertyFiles.value,
 			exportFolder: exportFolder.value.trim() || null,
 			autoPublish: autoPublish.value,
+			historyRetention: historyRetention.value,
 		})
 		await api.updateWiki(props.wiki.id, { publicEnabled: publicEnabled.value })
 		await Promise.all([loadWikis(), openWiki(props.wiki.id, true)])

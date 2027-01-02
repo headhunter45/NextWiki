@@ -97,6 +97,7 @@ class Wiki extends Entity implements JsonSerializable {
 			'propertyFiles' => [],
 			'approvedScripts' => [],
 			'autoPublish' => false,
+			'historyRetention' => 'all',
 		];
 	}
 

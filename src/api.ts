@@ -28,6 +28,8 @@ export interface WikiSettings {
 	approvedScripts: Record<string, string>
 	/** Publish every save, for personal wikis. */
 	autoPublish?: boolean
+	/** Keep every version, or thin old ones like Nextcloud's file versions. */
+	historyRetention?: 'all' | 'thin'
 }
 
 export interface ExportPlan {

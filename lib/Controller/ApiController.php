@@ -14,7 +14,9 @@ use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\Wiki;
 use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\ConflictCopyService;
+use OCA\NextWiki\BackgroundJob\ThinHistory;
 use OCA\NextWiki\Service\ConflictException;
+use OCA\NextWiki\Service\HistoryRetention;
 use OCA\NextWiki\Service\DataFileService;
 use OCA\NextWiki\Service\ShareLinkService;
 use OCA\NextWiki\Service\ExportService;
@@ -39,6 +41,7 @@ use OCP\AppFramework\Http\Response;
 use OCP\AppFramework\Http\StreamResponse;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\BackgroundJob\IJobList;
 use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
@@ -57,6 +60,7 @@ class ApiController extends Controller {
 		private PublishService $publisher,
 		private PublishJobService $publishJobs,
 		private IndexJobService $indexJobs,
+		private IJobList $jobList,
 		private DataFileService $dataFiles,
 		private ConflictCopyService $conflictCopies,
 		private ShareLinkService $shareLinks,
@@ -101,8 +105,8 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}')]
-	public function updateWiki(int $wikiId, ?string $title = null, ?string $homePage = null, ?bool $publicEnabled = null, ?string $publicSlug = null, ?string $publishDefault = null, ?string $folderNotes = null, ?string $exportFolder = null, ?array $propertyFiles = null, ?bool $autoPublish = null): JSONResponse {
-		return $this->handle(function () use ($wikiId, $title, $homePage, $publicEnabled, $publicSlug, $publishDefault, $folderNotes, $exportFolder, $propertyFiles, $autoPublish) {
+	public function updateWiki(int $wikiId, ?string $title = null, ?string $homePage = null, ?bool $publicEnabled = null, ?string $publicSlug = null, ?string $publishDefault = null, ?string $folderNotes = null, ?string $exportFolder = null, ?array $propertyFiles = null, ?bool $autoPublish = null, ?string $historyRetention = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $title, $homePage, $publicEnabled, $publicSlug, $publishDefault, $folderNotes, $exportFolder, $propertyFiles, $autoPublish, $historyRetention) {
 			$params = $this->request->getParams();
 			$settings = [];
 			if ($title !== null) {
@@ -132,7 +136,15 @@ class ApiController extends Controller {
 			if ($autoPublish !== null) {
 				$settings['autoPublish'] = $autoPublish;
 			}
-			return ['wiki' => $this->wikis->update($this->editable($wikiId), $settings)];
+			if ($historyRetention !== null) {
+				$settings['historyRetention'] = $historyRetention;
+			}
+			$wiki = $this->wikis->update($this->editable($wikiId), $settings);
+			if (HistoryRetention::mode($wiki) === HistoryRetention::THIN) {
+				// Added here, not in info.xml, so it runs only where someone uses it.
+				$this->jobList->add(ThinHistory::class);
+			}
+			return ['wiki' => $wiki];
 		});
 	}
 

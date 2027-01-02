@@ -180,7 +180,7 @@ class WikiService {
 	}
 
 	/**
-	 * @param array{autoPublish?: bool, title?: string, homePage?: ?string, publicEnabled?: bool, publicSlug?: ?string, publishDefault?: string, folderNotes?: string, exportFolder?: ?string, propertyFiles?: list<string>} $settings
+	 * @param array{autoPublish?: bool, historyRetention?: string, title?: string, homePage?: ?string, publicEnabled?: bool, publicSlug?: ?string, publishDefault?: string, folderNotes?: string, exportFolder?: ?string, propertyFiles?: list<string>} $settings
 	 * @throws \InvalidArgumentException
 	 */
 	public function update(Wiki $wiki, array $settings): Wiki {
@@ -233,6 +233,12 @@ class WikiService {
 		if (array_key_exists('exportFolder', $settings)) {
 			$folder = $settings['exportFolder'];
 			$stored['exportFolder'] = $folder === null || trim($folder) === '' ? null : PathUtil::normalize($folder);
+		}
+		if (isset($settings['historyRetention'])) {
+			if (!in_array($settings['historyRetention'], [HistoryRetention::KEEP_ALL, HistoryRetention::THIN], true)) {
+				throw new \InvalidArgumentException('Unknown history setting');
+			}
+			$stored['historyRetention'] = $settings['historyRetention'];
 		}
 		if (array_key_exists('autoPublish', $settings)) {
 			$stored['autoPublish'] = (bool)$settings['autoPublish'];

@@ -48,6 +48,10 @@
   and the static export, and each entry in `aliases` redirects there, as in
   Obsidian Publish. Old paths redirect too. Both take effect when the page is
   published.
+- Wiki settings can thin old versions once a day, like Nextcloud's file versions:
+  every version from the last week, one a day for a month, then one a week.
+  Published, named, first and current versions always stay. Keeping every
+  version stays the default.
 
 ## Changed
 
