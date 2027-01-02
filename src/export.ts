@@ -61,6 +61,7 @@ export async function exportSite(wikiId: number, homePage: string | null, folder
 		throw new Error('Choose an export folder in the wiki settings first')
 	}
 	const byPath = new Map(plan.pages.map((p) => [p.path, p]))
+	const addressOf = (path: string) => byPath.get(path)?.address
 	const files = new Set(plan.files)
 	const rows: BaseRow[] = plan.pages.map((page) => {
 		const properties = parseProperties(page.frontmatter).properties
@@ -74,11 +75,11 @@ export async function exportSite(wikiId: number, homePage: string | null, folder
 
 	let done = 0
 	for (const page of plan.pages) {
-		const file = outFile(page.path, homePage)
+		const file = outFile(page.path, homePage, page.address)
 		const result = await renderMarkdown(page.content, {
 			path: page.path,
 			files: plan.files,
-			pageHref: (target, fragment) => pageLink(file, target, homePage, fragment),
+			pageHref: (target, fragment) => pageLink(file, target, homePage, fragment, addressOf(target)),
 			fileUrl: (target) => (files.has(target) && !/\.md$/i.test(target) ? relativeUrl(file, target) : null),
 			loadNote: async (target) => byPath.get(target)?.content ?? null,
 			directives,
@@ -91,7 +92,7 @@ export async function exportSite(wikiId: number, homePage: string | null, folder
 			n++
 			const name = `${slug(page.path)}-${n}.json`
 			try {
-				const baked = await bakeBase(wikiId, page.path, file, node, rows, files, homePage)
+				const baked = await bakeBase(wikiId, page.path, file, node, rows, files, homePage, addressOf)
 				data[name] = JSON.stringify(baked.json)
 				node.outerHTML = baked.html
 			} catch (e) {
@@ -99,7 +100,7 @@ export async function exportSite(wikiId: number, homePage: string | null, folder
 			}
 		}
 		rendered[page.path] = { html: root.innerHTML }
-		search.push({ url: outFile(page.path, homePage).replace(/index\.html$/, ''), title: page.title, text: (root.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 5000) })
+		search.push({ url: outFile(page.path, homePage, page.address).replace(/index\.html$/, ''), title: page.title, text: (root.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 5000) })
 		onProgress?.(++done, plan.pages.length)
 	}
 
@@ -107,7 +108,7 @@ export async function exportSite(wikiId: number, homePage: string | null, folder
 	return api.exportWrite(wikiId, { pages: rendered, nav, data, search: JSON.stringify(search) })
 }
 
-async function bakeBase(wikiId: number, pagePath: string, file: string, node: HTMLElement, rows: BaseRow[], files: Set<string>, homePage: string | null) {
+async function bakeBase(wikiId: number, pagePath: string, file: string, node: HTMLElement, rows: BaseRow[], files: Set<string>, homePage: string | null, addressOf: (path: string) => string | undefined) {
 	let source = node.dataset.baseSource ? decodeURIComponent(node.dataset.baseSource) : undefined
 	const fetchPublished = async (path: string) => {
 		const response = await fetch(api.publishedFileUrl(wikiId, pagePath, path), { credentials: 'same-origin' })
@@ -133,7 +134,7 @@ async function bakeBase(wikiId: number, pagePath: string, file: string, node: HT
 		if (/^https?:\/\//i.test(target)) {
 			return `<a href="${escapeHtml(target)}">${escapeHtml(text)}</a>`
 		}
-		return files.has(target) && /\.md$/i.test(target) ? `<a href="${escapeHtml(pageLink(file, target, homePage))}">${escapeHtml(text)}</a>` : escapeHtml(text)
+		return files.has(target) && /\.md$/i.test(target) ? `<a href="${escapeHtml(pageLink(file, target, homePage, undefined, addressOf(target)))}">${escapeHtml(text)}</a>` : escapeHtml(text)
 	}
 	const head = result.columns.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')
 	const bodies = result.groups.map((group) => {

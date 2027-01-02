@@ -11,6 +11,7 @@ namespace OCA\NextWiki\Service;
 
 use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\PageMapper;
+use OCA\NextWiki\Db\RevisionMapper;
 use OCA\NextWiki\Db\Revision;
 use OCA\NextWiki\Db\Transactions;
 use OCA\NextWiki\Db\Wiki;
@@ -53,6 +54,7 @@ class PublishService {
 		private ITimeFactory $time,
 		private LoggerInterface $logger,
 		private Transactions $transactions,
+		private RevisionMapper $revisionMapper,
 	) {
 	}
 
@@ -107,7 +109,7 @@ class PublishService {
 	 * Every page whose published state differs from its working state: new,
 	 * edited, moved or deleted. This is the Changes to publish list.
 	 *
-	 * @return list<array{page: Page, change: string}>
+	 * @return list<array{page: Page, change: string, source?: ?string}>
 	 */
 	public function pending(Wiki $wiki): array {
 		$out = [];
@@ -118,6 +120,14 @@ class PublishService {
 			}
 		}
 		usort($out, fn ($a, $b) => strcmp($a['page']->getPath(), $b['page']->getPath()));
+		// Say where each change came from, so edits made in Obsidian or the
+		// Files app are easy to tell from the wiki editor's.
+		$heads = array_values(array_filter(array_map(fn ($item) => $item['page']->getHeadRevId(), $out)));
+		$sources = $heads === [] ? [] : $this->revisionMapper->sourcesByIds($heads);
+		foreach ($out as &$item) {
+			$item['source'] = $sources[(int)$item['page']->getHeadRevId()] ?? null;
+		}
+		unset($item);
 		return $out;
 	}
 

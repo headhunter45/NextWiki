@@ -9,6 +9,7 @@
 			<span class="nw-change-title">{{ item.page.title }}</span>
 		</label>
 		<span v-if="kind" :class="['nw-change-kind', `nw-change-kind--${item.change}`]">{{ kind }}</span>
+		<span v-if="item.source === 'sync' && item.change !== 'deleted'" class="nw-change-outside" :title="t('nextwiki', 'Saved outside the wiki editor, for example in Obsidian or the Files app')">{{ t('nextwiki', 'outside edit') }}</span>
 		<span v-if="depth === undefined || item.change === 'moved'" class="nw-muted nw-change-path">
 			<template v-if="item.change === 'moved'">{{ t('nextwiki', '{from} → {to}', { from: item.page.publishedPath ?? '', to: item.page.path }) }}</template>
 			<template v-else>{{ item.page.path }}</template>

@@ -12,7 +12,9 @@ namespace OCA\NextWiki\Service;
 use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\PageMapper;
 use OCA\NextWiki\Db\Wiki;
+use OCA\NextWiki\Util\Frontmatter;
 use OCA\NextWiki\Util\PathUtil;
+use OCA\NextWiki\Util\Permalinks;
 
 /**
  * What anonymous visitors may see: published revisions of public pages, and
@@ -85,6 +87,11 @@ class PublicService {
 	 * @throws NotFoundException
 	 */
 	public static function pageIn(array $pages, string $path): Page {
+		try {
+			return self::resolve($pages, $path)['page'];
+		} catch (NotFoundException) {
+			// Fall through to the exact path below.
+		}
 		$path = PathUtil::normalize($path);
 		foreach ($pages as $page) {
 			if (self::path($page) === $path) {
@@ -92,6 +99,81 @@ class PublicService {
 			}
 		}
 		throw new NotFoundException('Page not found');
+	}
+
+	/**
+	 * The page's public address: its published `permalink`, or else its path.
+	 */
+	public static function address(Page $page): string {
+		return Permalinks::permalink(self::props($page)) ?? self::path($page);
+	}
+
+	/**
+	 * Finds the page a visitor asked for by address, path or alias, among
+	 * the given pages. `redirect` is true when the visitor should be sent on
+	 * to the page's own address instead.
+	 *
+	 * @param list<Page> $pages
+	 * @return array{page: Page, address: string, redirect: bool}
+	 * @throws NotFoundException
+	 */
+	public static function resolve(array $pages, string $requested): array {
+		$want = Permalinks::key($requested);
+		$byAddress = [];
+		$byPath = [];
+		$byAlias = [];
+		foreach ($pages as $page) {
+			$address = self::address($page);
+			$byAddress[Permalinks::key($address)] ??= [$page, $address];
+			$byPath[Permalinks::key(self::path($page))] ??= [$page, $address];
+			foreach (Permalinks::aliases(self::props($page)) as $alias) {
+				$byAlias[Permalinks::key($alias)] ??= [$page, $address];
+			}
+		}
+		foreach ([$byAddress, $byPath, $byAlias] as $map) {
+			if (isset($map[$want])) {
+				[$page, $address] = $map[$want];
+				return ['page' => $page, 'address' => $address, 'redirect' => trim($requested, '/') !== $address];
+			}
+		}
+		throw new NotFoundException('Page not found');
+	}
+
+	/**
+	 * Old addresses that lead to each page: its aliases, and its path when a
+	 * permalink replaced it. Used for redirect pages in the static export.
+	 *
+	 * @param list<Page> $pages
+	 * @return array<string, string> old address => current address
+	 */
+	public static function redirects(array $pages): array {
+		$taken = [];
+		foreach ($pages as $page) {
+			$taken[Permalinks::key(self::address($page))] = true;
+		}
+		$out = [];
+		foreach ($pages as $page) {
+			$address = self::address($page);
+			$old = Permalinks::aliases(self::props($page));
+			if ($address !== self::path($page)) {
+				$old[] = self::path($page);
+			}
+			foreach ($old as $from) {
+				$key = Permalinks::key($from);
+				if (!isset($taken[$key])) {
+					$out[preg_replace('/\.md$/i', '', $from) ?? $from] = $address;
+					$taken[$key] = true;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private static function props(Page $page): array {
+		return Frontmatter::parse($page->getPublishedFrontmatter());
 	}
 
 	/**

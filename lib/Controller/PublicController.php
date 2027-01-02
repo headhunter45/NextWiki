@@ -27,11 +27,13 @@ use OCP\AppFramework\Http\Attribute\UseSession;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\AppFramework\Http\Template\PublicTemplateResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 use OCP\ISession;
 use OCP\Util;
 use Psr\Log\LoggerInterface;
@@ -49,6 +51,7 @@ class PublicController extends Controller {
 		private PublicService $public,
 		private ShareLinkService $links,
 		private ISession $session,
+		private IURLGenerator $urlGenerator,
 		private IInitialState $initialState,
 		private LoggerInterface $logger,
 	) {
@@ -67,7 +70,18 @@ class PublicController extends Controller {
 	#[NoCSRFRequired]
 	#[AnonRateLimit(limit: 120, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/s/{slug}/{path}', requirements: ['path' => '.+'], postfix: 'page')]
-	public function page(string $slug, string $path): TemplateResponse {
+	public function page(string $slug, string $path): Response {
+		try {
+			$wiki = $this->wikis->getBySlug($slug);
+			$target = PublicService::resolve($this->public->publicPages($wiki), $path);
+			if ($target['redirect']) {
+				// An alias, an old path or a different spelling: send visitors,
+				// and search engines, on to the page's own address.
+				return $this->redirectTo('s/' . rawurlencode($slug), $target['address']);
+			}
+		} catch (\Throwable) {
+			// The site shows its own "not published" message.
+		}
 		return $this->site($slug, $path);
 	}
 
@@ -118,8 +132,27 @@ class PublicController extends Controller {
 	#[NoCSRFRequired]
 	#[AnonRateLimit(limit: 120, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/l/{token}/{path}', requirements: ['path' => '.+'], postfix: 'page')]
-	public function linkPage(string $token, string $path): TemplateResponse {
+	public function linkPage(string $token, string $path): Response {
+		try {
+			[, $pages] = $this->linkScope($token);
+			$target = PublicService::resolve($pages, $path);
+			if ($target['redirect']) {
+				return $this->redirectTo('l/' . rawurlencode($token), $target['address']);
+			}
+		} catch (\Throwable) {
+			// Locked or unknown: the link page answers for itself.
+		}
 		return $this->linkSite($token, $path);
+	}
+
+	/**
+	 * @param string $site `s/{slug}` or `l/{token}`
+	 */
+	private function redirectTo(string $site, string $address): RedirectResponse {
+		$base = rtrim($this->urlGenerator->linkToRoute('nextwiki.page.index'), '/') . '/' . $site . '/';
+		$response = new RedirectResponse($base . implode('/', array_map('rawurlencode', explode('/', $address))));
+		$response->setStatus(Http::STATUS_MOVED_PERMANENTLY);
+		return $response;
 	}
 
 	/**
@@ -295,6 +328,7 @@ class PublicController extends Controller {
 	private function pageSummary(Page $page): array {
 		return [
 			'path' => PublicService::path($page),
+			'address' => PublicService::address($page),
 			'title' => $page->getPublishedTitle() ?? $page->getTitle(),
 			'frontmatter' => $page->getPublishedFrontmatter(),
 			'publishedAt' => $page->getPublishedAt(),

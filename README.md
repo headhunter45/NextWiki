@@ -12,6 +12,7 @@ Each wiki is a plain Obsidian vault folder in Nextcloud Files. The app adds what
 - **Sharing through Nextcloud**: read-write share users edit and publish, read-only users read. Works in user folders and Team folders.
 - **Static site export** of the public pages into a folder outside the wiki, with sortable Bases tables. An optional live public site serves the same pages.
 - **Share links** to the published pages of the whole wiki or one folder, with an optional password and expiry date, from the wiki settings.
+- **Works alongside Obsidian**: open the same folder as a vault and edit there; see [docs/obsidian.md](docs/obsidian.md).
 
 Status: MVP in progress, not yet tested on a live server. See [docs/design.md](docs/design.md) for the design and MVP scope.
 
