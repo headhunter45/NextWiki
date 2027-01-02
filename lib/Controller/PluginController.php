@@ -47,6 +47,7 @@ class PluginController extends Controller {
 				'name' => $plugin['name'],
 				'version' => $plugin['version'],
 				'integrity' => $plugin['integrity'],
+				'kind' => $plugin['kind'],
 				'script' => $this->urls->getWebroot() . '/index.php' . $base . '/plugin.js?v=' . $version,
 				'style' => $plugin['hasStyle'] ? $this->urls->getWebroot() . '/index.php' . $base . '/plugin.css?v=' . $version : null,
 			];

@@ -22,6 +22,11 @@ use OCP\Files\SimpleFS\ISimpleFolder;
  * installed.
  */
 class PluginStore {
+	/** A wiki plugin, written for window.NextWiki. */
+	public const KIND_WIKI = 'wiki';
+	/** An Obsidian community plugin, run through the compatibility layer. */
+	public const KIND_OBSIDIAN = 'obsidian';
+
 	private const ROOT = 'plugins';
 	public const ID_PATTERN = '/^[a-z0-9][a-z0-9._-]{0,63}$/';
 	public const MAX_BYTES = 20 * 1024 * 1024;
@@ -32,7 +37,7 @@ class PluginStore {
 	}
 
 	/**
-	 * @return list<array{id: string, name: string, version: string, sha256: string, integrity: string, hasStyle: bool, installedAt: int}>
+	 * @return list<array{id: string, name: string, version: string, sha256: string, integrity: string, hasStyle: bool, installedAt: int, kind: string}>
 	 */
 	public function list(): array {
 		try {
@@ -58,9 +63,9 @@ class PluginStore {
 	}
 
 	/**
-	 * @return array{id: string, name: string, version: string, sha256: string, integrity: string, hasStyle: bool, installedAt: int}
+	 * @return array{id: string, name: string, version: string, sha256: string, integrity: string, hasStyle: bool, installedAt: int, kind: string}
 	 */
-	public function install(string $id, string $script, ?string $style, string $name, string $version): array {
+	public function install(string $id, string $script, ?string $style, string $name, string $version, string $kind = self::KIND_WIKI): array {
 		if (!preg_match(self::ID_PATTERN, $id)) {
 			throw new \InvalidArgumentException('A plugin ID uses lower-case letters, digits, dots, dashes and underscores');
 		}
@@ -83,6 +88,7 @@ class PluginStore {
 			'integrity' => self::integrity($script),
 			'hasStyle' => $style !== null && $style !== '',
 			'installedAt' => time(),
+			'kind' => $kind === self::KIND_OBSIDIAN ? self::KIND_OBSIDIAN : self::KIND_WIKI,
 		];
 		$this->write($root, $id . '.json', json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
 		return $manifest;
@@ -125,7 +131,7 @@ class PluginStore {
 	}
 
 	/**
-	 * @return array{id: string, name: string, version: string, sha256: string, integrity: string, hasStyle: bool, installedAt: int}|null
+	 * @return array{id: string, name: string, version: string, sha256: string, integrity: string, hasStyle: bool, installedAt: int, kind: string}|null
 	 */
 	public static function parseManifest(string $json): ?array {
 		$data = json_decode($json, true);
@@ -140,6 +146,7 @@ class PluginStore {
 			'integrity' => $data['integrity'],
 			'hasStyle' => ($data['hasStyle'] ?? false) === true,
 			'installedAt' => is_int($data['installedAt'] ?? null) ? $data['installedAt'] : 0,
+			'kind' => ($data['kind'] ?? null) === self::KIND_OBSIDIAN ? self::KIND_OBSIDIAN : self::KIND_WIKI,
 		];
 	}
 
@@ -173,5 +180,38 @@ class PluginStore {
 		} else {
 			$folder->newFile($name, $content);
 		}
+	}
+
+	/**
+	 * Whether a plugin build is an Obsidian community plugin: its manifest
+	 * names an Obsidian version, or its script asks for the obsidian module.
+	 *
+	 * @param array<string, mixed> $manifest
+	 */
+	public static function isObsidianPlugin(array $manifest, string $script): bool {
+		return isset($manifest['minAppVersion']) || preg_match('/require\\(\s*["\']obsidian["\']\s*\\)/', $script) === 1;
+	}
+
+	/**
+	 * Wraps an Obsidian plugin's CommonJS bundle so that, once loaded, it
+	 * hands its module to the wiki's compatibility layer with a require that
+	 * answers "obsidian". The plugin's own code is kept as it is.
+	 *
+	 * @param array{id: string, name: string, version: string, minAppVersion?: string, description?: string, author?: string} $manifest
+	 */
+	public static function wrapObsidianPlugin(string $script, array $manifest): string {
+		$json = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
+		return "/* Obsidian plugin wrapped by NextWiki for its compatibility layer. */\n"
+			. "(function () {\n"
+			. "function start() {\n"
+			. "var host = window.NextWikiObsidian;\n"
+			. "var module = { exports: {} };\n"
+			. "(function (module, exports, require) {\n"
+			. $script . "\n"
+			. "})(module, module.exports, function (name) { return host.require(name); });\n"
+			. 'host.start(' . $json . ", module.exports);\n"
+			. "}\n"
+			. "if (window.NextWikiObsidian) { start(); } else { window.addEventListener('nextwiki:obsidian-ready', start, { once: true }); }\n"
+			. "})();\n";
 	}
 }

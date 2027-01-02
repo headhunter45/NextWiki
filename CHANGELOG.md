@@ -54,6 +54,10 @@
   version stays the default.
 - Editing a wiki in Obsidian is documented as a supported way to work. Changes to
   publish and the page header mark changes saved outside the wiki editor.
+- Some Obsidian community plugins run in the wiki unchanged, through a
+  compatibility layer: code block and post processors, settings tabs, notices,
+  menus and Obsidian's DOM helpers. JSON Inspector works this way. See
+  docs/plugins.md for what is and isn't covered.
 
 ## Changed
 

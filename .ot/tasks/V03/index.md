@@ -28,7 +28,7 @@ Working order, chosen in triage on Jan 2:
 - [x] Permalinks and redirects on the public site (small)
 - [x] Retention settings for coalesced history (medium)
 - [x] Obsidian can edit: document it and show where changes came from (small)
-- [ ] Obsidian plugin compatibility layer (large; which plugins first is Tom's call)
+- [x] Obsidian plugin compatibility layer: first slice (JSON Inspector runs)
 - [ ] Companion Obsidian plugin (large; where it lives is Tom's call)
 
 ## Overview
