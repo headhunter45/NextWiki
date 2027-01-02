@@ -101,8 +101,8 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/wikis/{wikiId}')]
-	public function updateWiki(int $wikiId, ?string $title = null, ?string $homePage = null, ?bool $publicEnabled = null, ?string $publicSlug = null, ?string $publishDefault = null, ?string $folderNotes = null, ?string $exportFolder = null, ?array $propertyFiles = null): JSONResponse {
-		return $this->handle(function () use ($wikiId, $title, $homePage, $publicEnabled, $publicSlug, $publishDefault, $folderNotes, $exportFolder, $propertyFiles) {
+	public function updateWiki(int $wikiId, ?string $title = null, ?string $homePage = null, ?bool $publicEnabled = null, ?string $publicSlug = null, ?string $publishDefault = null, ?string $folderNotes = null, ?string $exportFolder = null, ?array $propertyFiles = null, ?bool $autoPublish = null): JSONResponse {
+		return $this->handle(function () use ($wikiId, $title, $homePage, $publicEnabled, $publicSlug, $publishDefault, $folderNotes, $exportFolder, $propertyFiles, $autoPublish) {
 			$params = $this->request->getParams();
 			$settings = [];
 			if ($title !== null) {
@@ -128,6 +128,9 @@ class ApiController extends Controller {
 			}
 			if ($propertyFiles !== null) {
 				$settings['propertyFiles'] = array_values(array_map('strval', $propertyFiles));
+			}
+			if ($autoPublish !== null) {
+				$settings['autoPublish'] = $autoPublish;
 			}
 			return ['wiki' => $this->wikis->update($this->editable($wikiId), $settings)];
 		});

@@ -42,6 +42,8 @@
 - Plugins can read, add and change rows of CSV and JSON data files with
   `helpers.readRows`, `helpers.addRow` and `helpers.updateRows`. The file keeps its
   format: untouched CSV rows stay as written, and JSON keeps its indentation.
+- Wiki settings can publish every save, for personal wikis. Saves from the web,
+  Obsidian or the Files app go live at once, and deletes and moves do too.
 
 ## Changed
 

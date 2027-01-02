@@ -26,6 +26,8 @@ export interface WikiSettings {
 	exportFolder: string | null
 	propertyFiles: string[]
 	approvedScripts: Record<string, string>
+	/** Publish every save, for personal wikis. */
+	autoPublish?: boolean
 }
 
 export interface ExportPlan {
