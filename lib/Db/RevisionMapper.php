@@ -73,4 +73,63 @@ class RevisionMapper extends QBMapper {
 		$found = $this->findEntities($qb);
 		return $found[0] ?? null;
 	}
+
+	/**
+	 * Every revision of a page, newest first.
+	 *
+	 * @return list<Revision>
+	 */
+	public function findAllByPage(int $pageId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('page_id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
+			->orderBy('created_at', 'DESC')
+			->addOrderBy('id', 'DESC');
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * @param list<int> $ids
+	 */
+	public function deleteIds(array $ids): void {
+		foreach (array_chunk($ids, 500) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->delete($this->getTableName())
+				->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			$qb->executeStatement();
+		}
+	}
+
+	/** Whether any revision, of any page, still stores this text. */
+	public function usesBlob(string $hash): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')->from($this->getTableName())
+			->where($qb->expr()->eq('blob_hash', $qb->createNamedParameter($hash)))
+			->setMaxResults(1);
+		$result = $qb->executeQuery();
+		$found = $result->fetch() !== false;
+		$result->closeCursor();
+		return $found;
+	}
+
+	/**
+	 * Where each revision came from, for a list of revision ids.
+	 *
+	 * @param list<int> $ids
+	 * @return array<int, string> id => source
+	 */
+	public function sourcesByIds(array $ids): array {
+		$out = [];
+		foreach (array_chunk(array_values(array_unique($ids)), 500) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('id', 'source')->from($this->getTableName())
+				->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			$result = $qb->executeQuery();
+			while ($row = $result->fetch()) {
+				$out[(int)$row['id']] = (string)$row['source'];
+			}
+			$result->closeCursor();
+		}
+		return $out;
+	}
 }

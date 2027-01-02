@@ -42,6 +42,22 @@
 - Plugins can read, add and change rows of CSV and JSON data files with
   `helpers.readRows`, `helpers.addRow` and `helpers.updateRows`. The file keeps its
   format: untouched CSV rows stay as written, and JSON keeps its indentation.
+- Wiki settings can publish every save, for personal wikis. Saves from the web,
+  Obsidian or the Files app go live at once, and deletes and moves do too.
+- A page's `permalink` property sets its address on the public site, share links
+  and the static export, and each entry in `aliases` redirects there, as in
+  Obsidian Publish. Old paths redirect too. Both take effect when the page is
+  published.
+- Wiki settings can thin old versions once a day, like Nextcloud's file versions:
+  every version from the last week, one a day for a month, then one a week.
+  Published, named, first and current versions always stay. Keeping every
+  version stays the default.
+- Editing a wiki in Obsidian is documented as a supported way to work. Changes to
+  publish and the page header mark changes saved outside the wiki editor.
+- Some Obsidian community plugins run in the wiki unchanged, through a
+  compatibility layer: code block and post processors, settings tabs, notices,
+  menus and Obsidian's DOM helpers. JSON Inspector works this way. See
+  docs/plugins.md for what is and isn't covered.
 
 ## Changed
 

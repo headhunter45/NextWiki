@@ -13,6 +13,7 @@ use OCA\NextWiki\Db\Page;
 use OCA\NextWiki\Db\PageMapper;
 use OCA\NextWiki\Db\Revision;
 use OCA\NextWiki\Db\Transactions;
+use OCA\NextWiki\Db\RevisionMapper;
 use OCA\NextWiki\Db\Wiki;
 use OCA\NextWiki\Service\BlobStore;
 use OCA\NextWiki\Service\IndexService;
@@ -102,6 +103,7 @@ class PublishManyTest extends TestCase {
 			$this->createMock(ITimeFactory::class),
 			$this->createMock(LoggerInterface::class),
 			$this->db,
+			$this->createMock(RevisionMapper::class),
 		);
 	}
 

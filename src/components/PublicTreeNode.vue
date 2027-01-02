@@ -4,7 +4,7 @@
 -->
 <template>
 	<div class="nw-public-node">
-		<RouterLink v-if="node.page" :to="`/${encodePath(node.page.path)}`" active-class="active">
+		<RouterLink v-if="node.page" :to="`/${encodePath(addressOf(node.page.path))}`" active-class="active">
 			{{ node.label }}
 		</RouterLink>
 		<span v-else class="nw-public-folder">{{ node.label }}</span>
@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import { encodePath } from '../publicContext.ts'
+import { addressOf } from '../publicStore.ts'
 import type { TreeNode } from '../tree.ts'
 
 defineOptions({ name: 'PublicTreeNode' })

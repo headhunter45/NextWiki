@@ -92,8 +92,19 @@ export function loadPublished(path: string): Promise<string | null> {
 	return cached
 }
 
+/** A page's public address: its permalink, or its path. */
+export function addressOf(path: string): string {
+	return site.pages.find((p) => p.path === path)?.address ?? path
+}
+
+/** The page a visitor's address points to: by permalink first, then by path. */
+export function pageAt(address: string): PublicPageSummary | undefined {
+	const key = address.replace(/^\/+|\/+$/g, '')
+	return site.pages.find((p) => (p.address ?? p.path) === key) ?? site.pages.find((p) => p.path === key)
+}
+
 export function publicSite(): PublicSite {
-	return { base: siteBase(), api: apiBase(), files: site.files, loadPublished }
+	return { base: siteBase(), api: apiBase(), files: site.files, loadPublished, addressOf }
 }
 
 /** Bases rows on public pages: published properties of public pages only. */

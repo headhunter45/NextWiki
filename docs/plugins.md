@@ -66,3 +66,32 @@ Plugins can also keep rows in CSV and JSON data files, such as one row per attem
 A plugin that runs a script from the wiki folder (such as a custom directives file) must load it with `helpers.loadApprovedScript`, which returns it only if an editor approved that exact version in the wiki settings.
 
 The wiki page doesn't allow `eval` or `new Function`, so a plugin can't run such a script as code, and Nextcloud 35 forbids eval on every page anyway. Plugins that evaluate expressions need to parse them themselves, as Plan B Extensions does.
+
+## Obsidian community plugins
+
+Some Obsidian community plugins run in the wiki unchanged, through a compatibility layer. Install one like any other plugin, from the folder with its `main.js`, `manifest.json` and `styles.css` (the files on the plugin's release page):
+
+```
+occ nextwiki:plugin:install /path/to/json-inspector
+```
+
+The install command notices that it's an Obsidian plugin (its manifest names an Obsidian version, or its script asks for the `obsidian` module) and wraps its script so that it gets the wiki's stand-in for Obsidian's API instead. Pass `--kind wiki` or `--kind obsidian` if it guesses wrong. Nothing is evaluated as code: the wrapped file is an ordinary script, so the page's security policy still applies.
+
+What works:
+
+- code block processors (`registerMarkdownCodeBlockProcessor`) and post processors, on wiki pages and in the editor preview;
+- `MarkdownRenderChild` and the other component lifecycles;
+- settings tabs, shown under the plugin in the wiki settings and kept in the browser;
+- `Setting`, `Notice`, `Menu`, `Modal`, `setIcon` (common icons only), `requestUrl`, `debounce`, `normalizePath`, `Platform`;
+- Obsidian's DOM helpers (`createDiv`, `empty`, `setText`, `toggleClass`, ...), added to the page only when an Obsidian plugin is installed;
+- reading the wiki through `app.vault` and `app.metadataCache`.
+
+What doesn't, yet: writes through `app.vault` or `fileManager` (the wiki saves through its editor and publish workflow), custom views and file types (`registerView`, `registerExtensions`), commands, ribbon icons, the status bar, workspace leaves, editor extensions and `obsidian://` handlers. Calls to these warn once in the browser console and do nothing, so the rest of the plugin keeps working.
+
+Plugins that use `eval` or `new Function` can't run, because Nextcloud forbids both on its pages. Node modules (`fs`, `path`, `electron`, ...) aren't available either.
+
+| Plugin | In the wiki |
+|---|---|
+| JSON Inspector | Runs: its `json` code blocks become the inspector. |
+| Folder Note | Not needed: folder notes are built in (wiki settings, Pages and data). It also works by changing Obsidian's file explorer, which the wiki doesn't have. |
+| Omni Viewer | Can't run: it uses `eval` and Node modules. The wiki shows images, audio, video, PDFs, CSV and JSON data, and 3D models itself. |

@@ -26,11 +26,15 @@ export interface WikiSettings {
 	exportFolder: string | null
 	propertyFiles: string[]
 	approvedScripts: Record<string, string>
+	/** Publish every save, for personal wikis. */
+	autoPublish?: boolean
+	/** Keep every version, or thin old ones like Nextcloud's file versions. */
+	historyRetention?: 'all' | 'thin'
 }
 
 export interface ExportPlan {
 	folder: string | null
-	pages: Array<{ path: string, title: string, content: string, frontmatter: string | null, publishedAt: number | null }>
+	pages: Array<{ path: string, address?: string, title: string, content: string, frontmatter: string | null, publishedAt: number | null }>
 	files: string[]
 }
 
@@ -215,7 +219,7 @@ export const api = {
 	exportWrite: (id: number, body: { pages: Record<string, { html: string }>, nav: ExportNavNode[], data: Record<string, string>, search: string }) =>
 		call<{ result: { written: number, unchanged: number, removed: number, pages: number, folder: string } }>(axios.post(base(`/wikis/${id}/export`), body)).then((r) => r.result),
 	publishedFileUrl: (id: number, page: string, path: string) => `${base(`/wikis/${id}/published-file`)}?page=${encodeURIComponent(page)}&path=${encodeURIComponent(path)}`,
-	pending: (id: number) => call<{ pending: Array<{ page: PageInfo, change: PendingChange }>, jobs?: PublishJob[] }>(axios.get(base(`/wikis/${id}/pending`))).then((r) => ({ items: r.pending, jobs: r.jobs ?? [] })),
+	pending: (id: number) => call<{ pending: Array<{ page: PageInfo, change: PendingChange, source?: Revision['source'] | null }>, jobs?: PublishJob[] }>(axios.get(base(`/wikis/${id}/pending`))).then((r) => ({ items: r.pending, jobs: r.jobs ?? [] })),
 	publishMany: (id: number, pageIds: number[], message?: string) =>
 		call<PublishResult>(axios.post(base(`/wikis/${id}/publish`), { pageIds, message })),
 	stepPublishJob: (id: number, jobId: number) => call<{ job: PublishJob }>(axios.post(base(`/wikis/${id}/publish-jobs/${jobId}`))).then((r) => r.job),

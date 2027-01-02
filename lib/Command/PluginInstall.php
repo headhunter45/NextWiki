@@ -34,7 +34,8 @@ class PluginInstall extends Command {
 		$this->setName('nextwiki:plugin:install')
 			->setDescription('Install or update a wiki plugin from a build folder (main.js, styles.css, manifest.json)')
 			->addArgument('folder', InputArgument::REQUIRED, 'The plugin build folder')
-			->addOption('id', null, InputOption::VALUE_REQUIRED, 'Plugin ID, if the folder has no manifest.json');
+			->addOption('id', null, InputOption::VALUE_REQUIRED, 'Plugin ID, if the folder has no manifest.json')
+			->addOption('kind', null, InputOption::VALUE_REQUIRED, 'wiki or obsidian; found from the build when left out');
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
@@ -56,19 +57,42 @@ class PluginInstall extends Command {
 			return 1;
 		}
 		$style = is_file($folder . '/styles.css') ? (string)file_get_contents($folder . '/styles.css') : null;
+		$script = (string)file_get_contents($scriptPath);
+		$kindOption = $input->getOption('kind');
+		if ($kindOption !== null && !in_array($kindOption, [PluginStore::KIND_WIKI, PluginStore::KIND_OBSIDIAN], true)) {
+			$output->writeln('<error>--kind is wiki or obsidian.</error>');
+			return 1;
+		}
+		$kind = PluginStore::KIND_WIKI;
+		if ($kindOption === PluginStore::KIND_OBSIDIAN || ($kindOption === null && PluginStore::isObsidianPlugin($manifest, $script))) {
+			// Obsidian community plugin: run it through the compatibility layer.
+			$kind = PluginStore::KIND_OBSIDIAN;
+			$script = PluginStore::wrapObsidianPlugin($script, [
+				'id' => $id,
+				'name' => is_string($manifest['name'] ?? null) ? $manifest['name'] : $id,
+				'version' => is_string($manifest['version'] ?? null) ? $manifest['version'] : '',
+				'minAppVersion' => is_string($manifest['minAppVersion'] ?? null) ? $manifest['minAppVersion'] : '',
+				'description' => is_string($manifest['description'] ?? null) ? $manifest['description'] : '',
+				'author' => is_string($manifest['author'] ?? null) ? $manifest['author'] : '',
+			]);
+		}
 		try {
 			$result = $this->plugins->install(
 				$id,
-				(string)file_get_contents($scriptPath),
+				$script,
 				$style,
 				is_string($manifest['name'] ?? null) ? $manifest['name'] : $id,
 				is_string($manifest['version'] ?? null) ? $manifest['version'] : '',
+				$kind,
 			);
 		} catch (\InvalidArgumentException $e) {
 			$output->writeln('<error>' . $e->getMessage() . '</error>');
 			return 1;
 		}
 		$output->writeln(sprintf('Installed %s %s (sha256 %s). It runs for everyone who opens a wiki.', $result['name'], $result['version'], $result['sha256']));
+		if ($kind === PluginStore::KIND_OBSIDIAN) {
+			$output->writeln('This is an Obsidian community plugin, so it runs through the compatibility layer. Parts that need Obsidian features the wiki lacks are skipped; the browser console lists them.');
+		}
 		return 0;
 	}
 }

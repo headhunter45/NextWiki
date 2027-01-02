@@ -55,6 +55,23 @@ class BlobStore {
 		return $decoded === false ? $data : $decoded;
 	}
 
+	/**
+	 * Removes stored content. Only for content nothing refers to any more.
+	 */
+	public function delete(string $hash): void {
+		if (!preg_match('/^[0-9a-f]{64}$/', $hash)) {
+			return;
+		}
+		try {
+			$folder = $this->folder($hash, false);
+			if ($folder->fileExists($hash)) {
+				$folder->getFile($hash)->delete();
+			}
+		} catch (NotFoundException) {
+			// Already gone.
+		}
+	}
+
 	public function has(string $hash): bool {
 		if (!preg_match('/^[0-9a-f]{64}$/', $hash)) {
 			return false;

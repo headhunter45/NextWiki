@@ -13,6 +13,8 @@ interface InstalledPlugin {
 	integrity: string
 	script: string
 	style: string | null
+	/** `obsidian` for community plugins that run through the compatibility layer. */
+	kind?: 'wiki' | 'obsidian'
 }
 
 export type PluginLoadState = 'loaded' | 'failed' | 'slow'
@@ -24,6 +26,7 @@ export interface PluginLoadReport {
 	state: PluginLoadState
 	/** Whether the script called window.NextWiki.register. */
 	registered: boolean
+	kind: 'wiki' | 'obsidian'
 }
 
 const report: PluginLoadReport[] = []
@@ -59,6 +62,16 @@ export async function loadPlugins(timeoutMs = 4000): Promise<void> {
 		console.warn('NextWiki: could not list plugins', e)
 		return
 	}
+	if (plugins.some((p) => p.kind === 'obsidian')) {
+		// Loaded only when needed: it adds Obsidian's DOM helpers to the page.
+		try {
+			const { installObsidianHost } = await import('./obsidian/host.ts')
+			installObsidianHost()
+			await import('./obsidian/obsidian.css')
+		} catch (e) {
+			console.warn('NextWiki: could not start the Obsidian compatibility layer', e)
+		}
+	}
 	const loads = plugins.map((plugin) => {
 		if (plugin.style) {
 			const link = document.createElement('link')
@@ -67,7 +80,7 @@ export async function loadPlugins(timeoutMs = 4000): Promise<void> {
 			link.dataset.nextwikiPlugin = plugin.id
 			document.head.appendChild(link)
 		}
-		const entry: PluginLoadReport = { id: plugin.id, name: plugin.name, version: plugin.version, state: 'slow', registered: false }
+		const entry: PluginLoadReport = { id: plugin.id, name: plugin.name, version: plugin.version, state: 'slow', registered: false, kind: plugin.kind ?? 'wiki' }
 		report.push(entry)
 		return new Promise<void>((resolve) => {
 			const script = document.createElement('script')

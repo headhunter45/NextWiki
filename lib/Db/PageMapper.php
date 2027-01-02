@@ -171,4 +171,16 @@ class PageMapper extends QBMapper {
 		$found = $this->findEntities($qb);
 		return $found[0] ?? null;
 	}
+
+	/** Whether a published page pins this stored file as an attachment. */
+	public function manifestsMention(string $hash): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')->from($this->getTableName())
+			->where($qb->expr()->like('published_manifest', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($hash) . '%')))
+			->setMaxResults(1);
+		$result = $qb->executeQuery();
+		$found = $result->fetch() !== false;
+		$result->closeCursor();
+		return $found;
+	}
 }

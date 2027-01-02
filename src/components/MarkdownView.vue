@@ -20,6 +20,7 @@ import { type Heading, type RenderContext, renderMarkdown } from '../render/inde
 import type { DataRecord } from '../render/bases/data.ts'
 import { type PageInfo, type PluginHelpers, onPluginsChanged, sectionRenderers } from '../plugins.ts'
 import { runProtocolLink } from '../protocol.ts'
+import { runObsidianProcessors } from '../obsidian/registry.ts'
 import BaseView from './BaseView.vue'
 
 const props = defineProps<{
@@ -194,6 +195,8 @@ function mountWidgets() {
 		}
 	}
 	mountModels(el)
+	// Obsidian community plugins' code block and post processors.
+	cleanups.push(runObsidianProcessors(el, props.context.path, lastFrontmatter))
 	const diagrams = el.querySelectorAll<HTMLElement>('pre.mermaid')
 	if (diagrams.length) {
 		import('mermaid').then(({ default: mermaid }) => {
